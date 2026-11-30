@@ -1153,7 +1153,9 @@
   .st-grid{display:grid; grid-template-columns:1fr auto; gap:8px 14px; margin:0; font-size:var(--fs-body);}
   .st-grid dt{color:var(--muted);}
   .st-grid dd{margin:0; text-align:right; font-variant-numeric:tabular-nums;}
-  .st-goals .chip{flex:1 1 auto; min-width:2.75rem; padding:4px 8px; text-align:center;}
+  /* the seven goals in one even row, never six and a straggler */
+  .st-goals{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px;}
+  .st-goals .chip{min-width:0; padding:4px 0; justify-content:center; text-align:center; font-variant-numeric:tabular-nums;}
   .st-goals .chip.on::before, .st-goals .chip[aria-pressed="true"]::before{display:none;}
   /* twelve weeks of reading speed, and this week's number beside it */
   .st-speed{display:flex; align-items:center; gap:14px;}
@@ -1261,6 +1263,8 @@
     font-family:var(--ui-font); font-size:var(--fs-body);
   }
   .rowline .jr-in{flex:1; width:auto;}
+  /* the journal's note: two lines to see what was written (Enter still saves; a note is one line of words) */
+  textarea.jr-in{padding:10px 14px; line-height:1.4; resize:vertical; min-height:64px;}
   /* the panel: a group per year, a row per book that opens to edit it */
   .jr-year{padding:6px 0 10px;}
   .jr-yh{margin:6px 2px 8px; font-variant-numeric:tabular-nums;}
