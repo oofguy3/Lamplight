@@ -240,15 +240,15 @@
     paper:     {name:"Paper",         family:"neutral", bg:"#FFFFFF", panel:"#F4F4F1", raise:"#FFFFFF", ink:"#141414", muted:"#5C5C58", line:"#DCDCD5", accent:"#A8261F", lamp:"#A8261F"},
     ink:       {name:"Ink",           family:"neutral", bg:"#000000", panel:"#151413", raise:"#1F1E1C", ink:"#D6D2C5", muted:"#A3A097", line:"#302F2C", accent:"#E87A69", lamp:"#E87A69"},
     sepia:     {name:"Sepia",         family:"warm",    bg:"#E8D3A6", panel:"#F4E9D3", raise:"#FAF6ED", ink:"#31200F", muted:"#614E36", line:"#D2BD93", accent:"#7C2623", lamp:"#74460A"},
-    cocoa:     {name:"Cocoa",         family:"warm",    bg:"#2E1D0F", panel:"#372517", raise:"#422F20", ink:"#F2E2C8", muted:"#B2A18B", line:"#544030", accent:"#E3AA6C", lamp:"#E3AA6C"},
+    cocoa:     {name:"Cocoa",         family:"warm",    bg:"#2E1D0F", panel:"#372517", raise:"#422F20", ink:"#F2E2C8", muted:"#B6A58F", line:"#544030", accent:"#E3AA6C", lamp:"#E3AA6C"},
     sage:      {name:"Sage",          family:"cool",    bg:"#CFE3C3", panel:"#E7F1E1", raise:"#F5F9F3", ink:"#17251B", muted:"#4A5A49", line:"#B8CCAE", accent:"#96401D", lamp:"#124830"},
     forest:    {name:"Forest",        family:"cool",    bg:"#0F2A12", panel:"#17331A", raise:"#213E23", ink:"#DAE5CF", muted:"#A0B099", line:"#324F34", accent:"#8BCB86", lamp:"#8BCB86"},
     seaair:    {name:"Sea air",       family:"cool",    bg:"#C4E3F3", panel:"#E2F1F9", raise:"#F3F9FD", ink:"#0E2131", muted:"#445A6B", line:"#ADCBDB", accent:"#0A4F78", lamp:"#933E1F"},
     canals:    {name:"Canals",        family:"cool",    bg:"#062B38", panel:"#0F3442", raise:"#1A3F4D", ink:"#D3E3E4", muted:"#9EB3B8", line:"#2B505F", accent:"#F29A7C", lamp:"#F2C66B"},
     blush:     {name:"Blush",         family:"warm",    bg:"#F7D9DF", panel:"#FBECEF", raise:"#FEF7F9", ink:"#3A1B27", muted:"#70505A", line:"#E0C2C8", accent:"#A3264F", lamp:"#6B2F85"},
-    wine:      {name:"Wine",          family:"warm",    bg:"#3A0E1F", panel:"#441727", raise:"#502031", ink:"#F5DDE2", muted:"#BA99A2", line:"#643142", accent:"#F593AE", lamp:"#F2C078"},
+    wine:      {name:"Wine",          family:"warm",    bg:"#3A0E1F", panel:"#441727", raise:"#502031", ink:"#F5DDE2", muted:"#BE9DA6", line:"#643142", accent:"#F593AE", lamp:"#F2C078"},
     lilac:     {name:"Lilac",         family:"cool",    bg:"#E0D3F8", panel:"#EFE9FC", raise:"#F9F6FE", ink:"#1E1838", muted:"#575073", line:"#C8BCE1", accent:"#4B36B0", lamp:"#7A4E00"},
-    indigo:    {name:"Indigo",        family:"cool",    bg:"#16114A", panel:"#1D1A55", raise:"#262562", ink:"#DEDFF7", muted:"#9A9DC1", line:"#353776", accent:"#AAB5FF", lamp:"#FFD166"},
+    indigo:    {name:"Indigo",        family:"cool",    bg:"#16114A", panel:"#1D1A55", raise:"#262562", ink:"#DEDFF7", muted:"#9B9EC2", line:"#353776", accent:"#AAB5FF", lamp:"#FFD166"},
     butter:    {name:"Butter",        family:"warm",    bg:"#F9E894", panel:"#FCF4CC", raise:"#FEFBEB", ink:"#2A2410", muted:"#635A34", line:"#E0D084", accent:"#0C5566", lamp:"#944500"},
     lantern:   {name:"Lantern",       family:"warm",    bg:"#0D0703", panel:"#150E08", raise:"#1E1710", ink:"#FFBD66", muted:"#B28346", line:"#2E261F", accent:"#FF8F63", lamp:"#FFE08A"},
     fog:       {name:"Fog",           family:"neutral", bg:"#D2D2CF", panel:"#E8E8E7", raise:"#F6F6F5", ink:"#1A1C20", muted:"#4C4E51", line:"#BBBCBA", accent:"#1B4E9C", lamp:"#9C2D1C"},
@@ -1128,6 +1128,16 @@
     $("#nightTo").addEventListener("change", function(e){ setHours(state.nightFrom, e.target.value); });
     return { apply: apply, isNight: isNight, inWindow: inWindow, syncUI: syncUI, nowLine: nowLine, setMode: setMode, setPair: setPair, setHours: setHours, hold: hold, clearHold: clearHold };
   })();
+  /* night for the films: "Warm at night" and extra dim's "Only at night" keep to the same one — the night
+     half of Day and night on screen (picked in the dock or the popover, or brought on by the schedule or
+     the phone), the phone set to dark while the app follows it, or the night hours (Night from … until).
+     The two used to differ (only the warm film counted a dark phone, and neither the reader's own Night),
+     so the dock's sliders could move and nothing on screen change */
+  function nightNow(){
+    if (dnOf(state.theme) === "night") return true;
+    if (AutoTheme.isNight() === true) return true;
+    return AutoTheme.inWindow();
+  }
 
   /* ---------- warmth: a warm film over the screen for the evening ----------
      `#warmth` is a fixed sheet of amber above everything, and it multiplies on every page, light or
@@ -1140,7 +1150,9 @@
      the full 35 %; a custom theme with less contrast to spare stops earlier. */
   var Warmth = (function(){
     var el = $("#warmth"), MAX = 0.35, WARM = [255, 150, 50];
-    var PAIRS = [["ink", "bg"], ["ink", "panel"], ["muted", "bg"], ["muted", "panel"]];
+    /* the page, the bars and the raised cards and sheets (the settings, the popovers): secondary text on a
+       raised sheet is the first to fall under 4.5:1 through a strong film on some dark themes */
+    var PAIRS = [["ink", "bg"], ["ink", "panel"], ["muted", "bg"], ["muted", "panel"], ["ink", "raise"], ["muted", "raise"]];
     var caps = {}, timer = null;
     function hex2(v){ return Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0"); }
     /* one colour as it looks through the film */
@@ -1154,6 +1166,7 @@
     function lowest(t, screen, a){
       var lo = 99;
       PAIRS.forEach(function(p){
+        if (!t[p[0]] || !t[p[1]]) return;
         var r = contrast(through(t[p[0]], screen, a), through(t[p[1]], screen, a));
         if (r < lo) lo = r;
       });
@@ -1161,22 +1174,16 @@
     }
     /* the strongest film this theme can wear, in 0.5 % steps down from the ceiling */
     function cap(t){
-      var key = t.bg + t.ink + t.muted + t.panel;
+      var key = t.bg + t.ink + t.muted + t.panel + (t.raise || "");
       if (caps[key] !== undefined) return caps[key];
       var a = MAX;
       while (a > 0.0001 && lowest(t, false, a) < 4.5) a -= 0.005;
       caps[key] = a = Math.max(0, Math.round(a * 1000) / 1000);
       return a;
     }
-    /* the night window: Auto's hours when it is On a schedule; otherwise 21:00–07:00, and with Follow
-       phone also whenever the phone is set to dark. Follow phone keeps the hours because a first run
-       starts on it: on a phone that never turns dark the film would otherwise never come on */
-    function isNight(){
-      var n = AutoTheme.isNight();
-      if (n === true || state.auto === "time") return n;
-      var d = new Date(), now = d.getHours() * 60 + d.getMinutes();
-      return now >= 21 * 60 || now < 7 * 60;
-    }
+    /* the night both films keep to (nightNow): with Follow phone the hours count too, because a first run
+       starts on it, and on a phone that never turns dark the film would otherwise never come on */
+    function isNight(){ return nightNow(); }
     /* what the film is showing right now: nothing by day when it is set to warm at night only */
     function level(){ return state.warmAuto && !isNight() ? 0 : Math.max(0, Math.min(100, state.warmth || 0)); }
     function opacity(){ return level() / 100 * cap(currentTheme()); }
@@ -1192,7 +1199,7 @@
       /* "Warm at night" by day: the film is off, so the slider steps back (it still sets the night's level); the
          dock, with no hint under it, says in the value when the film comes on (Follow phone: at nine at the latest) */
       var idle = !!state.warmAuto && !isNight();
-      var dk = idle && state.warmth > 0 ? _t("Off until {time}.", { time: state.auto === "time" ? state.nightFrom : "21:00" }) : state.warmth + " %";
+      var dk = idle && state.warmth > 0 ? _t("Off until {time}.", { time: state.nightFrom || "21:00" }) : state.warmth + " %";
       $("#rWarm").value = state.warmth; $("#qWarm").value = state.warmth; $("#dkWarm").value = state.warmth;
       $("#vWarm").textContent = state.warmth + " %"; $("#qWarmV").textContent = state.warmth + " %";
       $("#dkWarmV").textContent = dk; $("#dkWarm").setAttribute("aria-valuetext", dk);
@@ -1224,7 +1231,7 @@
      uses). It fades over 300 ms (at once with reduced motion) and e-ink mode leaves it out (app.css). */
   var Dim = (function(){
     var el = $("#dim"), MAX = 85;
-    function isNight(){ return AutoTheme.inWindow(); }
+    function isNight(){ return nightNow(); }
     /* how dark it is right now: nothing while off, or by day when it is set to night only */
     function level(){ return !state.dim || (state.dimNight && !isNight()) ? 0 : Math.max(0, Math.min(MAX, state.dimLevel)); }
     /* a dark page under a deep dim is drawn in true black (app.css :root.deep-dim): what the film leaves of
@@ -1327,7 +1334,7 @@
       Dim.syncUI();     /* its controls say that the film is left out */
     }
     function syncUI(){
-      $("#cEink").checked = on(); $("#qEink").checked = on();
+      $("#cEink").checked = on();
       /* the mode keeps the Pages flow, so Scroll is not on offer while it is on */
       Array.prototype.forEach.call(document.querySelectorAll('#flowChips .chip[data-flow="scroll"], #qFlow .chip[data-flow="scroll"]'), function(ch){
         ch.disabled = on();
@@ -1375,8 +1382,12 @@
       apply();
       if (state.eink === null && !state.einkAsked && slowScreen()) setTimeout(offer, 600);
     }
-    $("#cEink").addEventListener("change", function(e){ set(e.target.checked); });
-    $("#qEink").addEventListener("change", function(e){ set(e.target.checked); });
+    /* turning it on changes the whole screen and the flow: a mistap is one Undo away */
+    $("#cEink").addEventListener("change", function(e){
+      var v = e.target.checked;
+      set(v);
+      if (v) Marks.toast(_t("E-ink mode is on"), { undo: function(){ set(false); } });
+    });
     return { on: on, set: set, apply: apply, boot: boot, offer: offer, dismiss: dismiss };
   })();
   /* ---------- the notice after a move off a retired theme: "Keep the old colours" ----------
@@ -1692,7 +1703,52 @@
       var on = ch.dataset.focus === state.focusLevel; ch.classList.toggle("on", on); ch.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
+  /* ---- Scroll flow keeps the reader's place through a change of size, spacing, margins or font ----
+     The character at the top of what can be seen is noted before the change and put back at the same
+     height after it (and again when a font that was still loading swaps in). It is read off the layout,
+     as colStartOffset does for pages: hit testing fails under the settings sheet or a phone's scrim */
+  function charAtY(y){
+    var nodes = Anchor.textNodes();
+    if (!nodes.length) return null;
+    var r = document.createRange();
+    function below(b){ return (b.width || b.height) ? (b.bottom > y ? 1 : 0) : -1; }
+    var ni = firstAtLeast(0, nodes.length - 1, function(i){ r.selectNodeContents(nodes[i]); return below(r.getBoundingClientRect()); }, 1);
+    if (ni < 0) return null;
+    var n = nodes[ni];
+    var ci = firstAtLeast(0, n.length - 1, function(i){ r.setStart(n, i); r.setEnd(n, i + 1); return below(r.getBoundingClientRect()); }, 1);
+    if (ci < 0) ci = 0;
+    var off = Anchor.offsetOf(n, ci);
+    if (off === null) return null;
+    r.setStart(n, ci); r.setEnd(n, Math.min(n.length, ci + 1));
+    return { off: off, top: r.getBoundingClientRect().top };
+  }
+  var typeAnchor = null;
+  function holdPlace(){
+    if (state.mode !== "doc" || state.flow === "pages" || state.opening || Library.restoring()) return null;
+    /* the top of the text in view: under the bar, or under the settings sheet where it drops from the bar */
+    var y = Library.headerHeight(), sh = $("#sheet");
+    if (sh.classList.contains("open") && !isPhone()){ var b = sh.getBoundingClientRect().bottom; if (b > y && b < window.innerHeight - 80) y = b; }
+    return charAtY(y + 6);
+  }
+  function backToPlace(a){
+    if (!a || state.mode !== "doc" || state.flow === "pages") return;
+    var r = Anchor.rangeBetween(a.off, a.off + 1);
+    if (!r) return;
+    var b = r.getBoundingClientRect(), d = b.top - a.top;
+    if (!(b.width || b.height) || Math.abs(d) < 1) return;
+    window.scrollBy(0, d);
+    /* the app's own move: the popover, which closes when the reader scrolls away, measures from here */
+    if (Pop && Pop.rebase) Pop.rebase();
+  }
+  /* a font that lands after the change moves the text again; the reader's own scrolling since ends the hold */
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", function(){
+    if (typeAnchor && Date.now() - typeAnchor.t < 8000) backToPlace(typeAnchor);
+  });
+  ["wheel", "touchmove"].forEach(function(t){ window.addEventListener(t, function(e){ if (!(e.target && e.target.tagName === "INPUT")) typeAnchor = null; }, { passive: true, capture: true }); });
+  window.addEventListener("keydown", function(e){ if (!(e.target && /^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName))) typeAnchor = null; }, true);
+
   function applyType(){
+    var place = holdPlace();
     var r = document.documentElement.style, font = FONTS[state.font] || FONTS.serif;
     var rg = weightRange(font);
     state.weight = weightFor(font);
@@ -1730,6 +1786,7 @@
     $("#weightNote").hidden = !rg.two;
     if (Pop) Pop.sync();
     if (state.mode === "doc" && state.flow === "pages") relayoutDocPages();
+    else if (place){ backToPlace(place); typeAnchor = { off: place.off, top: place.top, t: Date.now() }; }
     Prefs.save();
   }
 
@@ -2217,7 +2274,7 @@
     function refreshThemes(){ if (current === "theme"){ renderTheme(true); syncTheme(); } }
 
     window.llPop = { open: open, close: close, is: is, sync: sync, sheet: setSheet, sheetAt: openSheetAt };
-    return { open: open, close: close, is: is, sync: sync, sheetAt: openSheetAt, refreshThemes: refreshThemes };
+    return { open: open, close: close, is: is, sync: sync, sheetAt: openSheetAt, refreshThemes: refreshThemes, rebase: rebase };
   })();
 
   /* ---------- view switching ---------- */
@@ -3350,6 +3407,8 @@
     var BEHIND = "header, #sheet, #main, #dock, #pop, .skip, #readFoot, #phoneDockScrim, #phoneDock";
     function holdRest(on){
       Array.prototype.forEach.call(document.querySelectorAll(BEHIND), function(n){ n.inert = on; });
+      /* a phone's settings sheet still open under the panel keeps its own hold on the page */
+      if (!on && $("#sheet").classList.contains("open") && isPhone()) sheetModal(true);
     }
     /* a body with more than fits gets a focusable, named scroll region (Keyboard shortcuts has no
        controls); a short one gains no extra Tab stop */
@@ -12083,6 +12142,16 @@
   var sheetOpener = null;
   /* `from` is the control that asked for the sheet; without one, the element that had focus */
   var sheetScrim = null;
+  /* a phone's settings sheet is a dialog over a scrim: what is behind it is out of reach (Tab no longer
+     walks out of it onto the lamp) until it closes. A panel or the dock that has taken over keeps it so */
+  var SHEET_BEHIND = "header, #main, #dock, #pop, .skip, #readFoot, #phoneDockScrim, #phoneDock, #finish, #recap, #autoBar, #progressInfo";
+  function sheetModal(on){
+    var sheet = $("#sheet");
+    sheet.setAttribute("role", on ? "dialog" : "region");
+    if (on) sheet.setAttribute("aria-modal", "true"); else sheet.removeAttribute("aria-modal");
+    if (!on && (Side.current() || document.body.classList.contains("dock-open"))) return;
+    Array.prototype.forEach.call(document.querySelectorAll(SHEET_BEHIND), function(n){ n.inert = on; });
+  }
   function setSheet(open, from){
     var sheet = $("#sheet");
     var was = sheet.classList.contains("open");
@@ -12098,6 +12167,7 @@
     }
     sheetScrim.classList.toggle("on", open && phone);
     document.documentElement.classList.toggle("lock-sheet", open && phone);
+    sheetModal(open && phone);
     var before = ref.getBoundingClientRect().top, h = was ? sheet.offsetHeight : 0;
     /* read before the class flips: the browser only drops focus from a hidden element lazily */
     var active = document.activeElement, inside = sheet.contains(active);
@@ -12129,7 +12199,9 @@
      groups are added by their module at load), sticky at the top of the sheet. A button jumps to
      its group; the button for the group under the strip is marked while the sheet scrolls ---- */
   var SheetTabs = (function(){
-    var sheet = $("#sheet"), strip = null, groups = [], lock = 0, raf = null;
+    var sheet = $("#sheet"), strip = null, groups = [], lock = 0, lockTo = null, lastDist = null, raf = null;
+    /* the reader's own scroll of the sheet ends any hold a section button put on the marking */
+    ["wheel", "touchstart", "keydown"].forEach(function(t){ sheet.addEventListener(t, function(){ lock = 0; lockTo = null; }, { passive: true }); });
     /* the icon per group, by its id (not by the label's text: that is in the interface's language) */
     var META = { readingGroup: ICONS.books, themeGroup: ICONS.sun, textGroup: ICONS.aa,
                  pdfGroup: ICONS.print, dictGroup: ICONS.meaning, trGroup: ICONS.translate };
@@ -12190,6 +12262,8 @@
       var pdf = state.mode === "pdf", txt = state.mode === "doc";
       $("#textGroup").classList.toggle("dim", pdf);
       $("#pdfGroup").classList.toggle("dim", txt);
+      /* a group that steps back is out of the Tab order too */
+      $("#textGroup").inert = pdf; $("#pdfGroup").inert = txt;
       var ph = $("#pdfHint"); if (ph) ph.hidden = !txt;
       if (!strip) return;
       Array.prototype.forEach.call(strip.querySelectorAll("button[data-group]"), function(b){
@@ -12197,9 +12271,11 @@
         b.hidden = !!(g && g.classList.contains("dim"));
       });
     }
-    /* room under the last group, so that it too can be scrolled up under the strip like the others */
+    /* room under the last group, so that it too can be scrolled up under the strip like the others; and
+       the strip's height kept clear above whatever keyboard focus brings into view */
     function pad(){
       var last = groups[groups.length - 1], inner = sheet.querySelector(".sheet-inner");
+      sheet.style.scrollPaddingTop = (strip.offsetHeight + 8) + "px";
       /* the slack is under the 12px pick line below, so the last group can be the one under the strip */
       var extra = sheet.clientHeight - strip.offsetHeight - last.offsetHeight - 8;
       inner.style.paddingBottom = Math.max(24, Math.round(extra)) + "px";
@@ -12211,24 +12287,46 @@
         var on = b.dataset.group === id;
         b.classList.toggle("on", on);
         if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
-        if (on && b.scrollIntoView) b.scrollIntoView({ inline: "nearest", block: "nearest" });
+        if (on) reveal(b);
       });
     }
-    /* the group under the strip */
+    /* the marked button brought into the row's view, sideways only and only when the row overflows:
+       scrollIntoView scrolled the sheet as well, which stopped a smooth scroll to a far section short */
+    function reveal(b){
+      var row = b.parentNode;
+      if (!row || row.scrollWidth <= row.clientWidth + 1) return;
+      var rr = row.getBoundingClientRect(), br = b.getBoundingClientRect();
+      if (br.left < rr.left) row.scrollLeft -= rr.left - br.left + 8;
+      else if (br.right > rr.right) row.scrollLeft += br.right - rr.right + 8;
+    }
+    function tabShown(g){ var b = strip && strip.querySelector('button[data-group="' + g.id + '"]'); return !!b && !b.hidden; }
+    /* the group under the strip (a group whose button is out of the strip, PDF while a text is open, is passed over) */
     function pick(){
       if (!strip || !groups.length || !sheet.classList.contains("open")) return;
       pad();
-      if (Date.now() < lock) return;
-      var line = sheet.scrollTop + strip.offsetHeight + 12, cur = groups[0];
-      groups.forEach(function(g){ if (topOf(g) <= line) cur = g; });
-      mark(cur.id);
+      if (Date.now() < lock){
+        /* a section button's scroll that has arrived, or that something else (a scrollbar dragged) has
+           taken away from its target: the marking follows the sheet again from here */
+        var dist = lockTo === null ? null : Math.abs(sheet.scrollTop - lockTo), far = lastDist !== null && dist !== null && dist > lastDist + 2;
+        lastDist = dist;
+        if (dist === null || (dist >= 2 && !far)) return;
+        lock = 0; lockTo = null; lastDist = null;
+        if (!far) return;
+      }
+      var line = sheet.scrollTop + strip.offsetHeight + 12, cur = null;
+      groups.forEach(function(g){ if (tabShown(g) && (!cur || topOf(g) <= line)) cur = g; });
+      if (cur) mark(cur.id);
     }
+    /* a section button: the sheet scrolls to it, and the button stays marked until the scroll has
+       ended (a long smooth scroll outlasts any fixed wait) */
     function go(id){
       var g = document.getElementById(id);
       if (!g) return;
       pad();
-      mark(id, 700);
-      sheet.scrollTo({ top: Math.max(0, topOf(g) - strip.offsetHeight - 2), behavior: noMotion() ? "auto" : "smooth" });
+      var to = Math.max(0, Math.min(sheet.scrollHeight - sheet.clientHeight, topOf(g) - strip.offsetHeight - 2));
+      if (Math.abs(to - sheet.scrollTop) < 2){ mark(id, 300); lockTo = null; lastDist = null; return; }
+      mark(id, 2500); lockTo = to; lastDist = null;
+      sheet.scrollTo({ top: to, behavior: noMotion() ? "auto" : "smooth" });
     }
     return { build: build, pick: pick, mark: mark, go: go, applies: applies };
   })();
@@ -13104,6 +13202,8 @@
       /* Settings › Dictionary: the four ways to look a word up wrap onto a second row on a narrow phone
          rather than scroll out of sight */
       "#dictChips{width:auto; flex-wrap:wrap; row-gap:4px; overflow:visible; border-radius:var(--r-lg);}",
+      /* on a phone two by two, so no choice ends up alone on a second row */
+      "@media (max-width:560px){ #dictChips{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px;} #dictChips .chip{justify-content:center; text-align:center;} }",
       ".ll-hit{background:var(--accent); color:var(--bg); border-radius:3px;}",
       /* on a dark page the accent at full strength, dimmed under the scrim, turns murky: a tint with the text colour on it */
       ":root[data-tone=dark] .ll-hit{background:color-mix(in oklab, var(--accent) 35%, transparent); color:var(--ink);}",
@@ -14834,6 +14934,8 @@
         });
         g.querySelector("#dictModeHint").textContent = dictMode === "dbl"
           ? _t("Double-tap a word for its meaning; a single tap does nothing. Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline.")
+          : dictMode === "hold" ? _t("Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline. A tap on the text opens nothing.")
+          : dictMode === "off" ? _t("Nothing opens from the text: taps and holds do what they always do, and text can be selected and copied.")
           : _t("Tap a word for its meaning. Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline.");
       }
       g.querySelectorAll("#dictChips .chip").forEach(function(c){

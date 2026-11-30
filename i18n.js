@@ -239,6 +239,7 @@
     "Dim": "Dimmen",
     "Only at night": "Alleen ’s nachts",
     "E-ink mode": "E-inkmodus",
+    "E-ink mode is on": "E-inkmodus staat aan",
     "More theme settings…": "Meer thema-instellingen…",
     "Reading settings": "Leesinstellingen",
     "Reading": "Lezen",
@@ -1278,6 +1279,8 @@
     /* Settings › Dictionary */
     "Tap a word": "Tikken",
     "Hold only": "Lang drukken",
+    "Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline. A tap on the text opens nothing.": "Druk lang op een zin (of selecteer tekst) voor uitleg — zinsdelen, wie wat deed, werkwoordstijd, uitdrukkingen en een eenvoudigere versie, allemaal offline. Een tik op de tekst opent niets.",
+    "Nothing opens from the text: taps and holds do what they always do, and text can be selected and copied.": "Vanuit de tekst opent niets: tikken en lang drukken doen wat ze altijd doen, en tekst is te selecteren en te kopiëren.",
     "Double-tap": "Dubbeltikken",
     "Double-tap a word for its meaning; a single tap does nothing. Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline.": "Tik twee keer op een woord voor de betekenis; één tik doet niets. Druk lang op een zin (of selecteer tekst) voor uitleg — zinsdelen, wie wat deed, werkwoordstijd, uitdrukkingen en een eenvoudigere versie, allemaal offline.",
     "Tap a word for its meaning. Hold on a sentence (or select text) to have it explained — clauses, who did what, tense, idioms and a plainer rewrite, all offline.": "Tik op een woord voor de betekenis. Druk lang op een zin (of selecteer tekst) voor uitleg — zinsdelen, wie wat deed, werkwoordstijd, uitdrukkingen en een eenvoudigere versie, allemaal offline.",

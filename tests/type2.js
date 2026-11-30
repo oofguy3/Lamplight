@@ -291,7 +291,7 @@ function fakeClock(iso){
     /* every built-in theme, through the film the app would really put on it */
     const audit = await page.evaluate(() => {
       const T = window.llThemes.THEMES, W = window.llType.warmth, C = window.llThemes.contrast;
-      const pairs = [["ink", "bg"], ["ink", "panel"], ["muted", "bg"], ["muted", "panel"]];
+      const pairs = [["ink", "bg"], ["ink", "panel"], ["muted", "bg"], ["muted", "panel"], ["ink", "raise"], ["muted", "raise"]];
       const keep = window.__ll.state.theme, out = [];
       for (const id in T){
         window.llThemes.select(id);
@@ -310,7 +310,8 @@ function fakeClock(iso){
     const low = audit.filter((t) => t.lo < 4.5), builtIns = await page.evaluate(() => Object.keys(window.llThemes.THEMES).length);
     R.check("every built-in theme keeps its text at 4.5:1 through a full-strength film", audit.length === builtIns && low.length === 0,
       audit.length + " of " + builtIns + " audited; under 4.5: " + low.map((t) => t.id + " " + t.lo).join(", "));
-    /* every built-in has the contrast to spare for the whole film: 35 %, light page or dark */
+    /* every built-in has the contrast to spare for the whole film: 35 %, light page or dark, with the
+       secondary text on a raised sheet (the settings, the popovers) counted too */
     R.check("every built-in wears the full film (0.35)", audit.every((t) => t.a === 0.35),
       audit.map((t) => t.id + ":" + t.a).join(" "));
     /* a theme of the reader's own with no contrast to spare: grey text at 4.54:1 on white (llThemes.create
