@@ -392,7 +392,9 @@
 
 <div id="progressInfo" aria-live="off"></div>
 <div id="ruler" aria-hidden="true"><div class="rt"></div><div class="rl"></div><div class="rb"></div><div class="grip"></div></div>
+<!-- auto-scroll's controls (Auto in app.js); the first button makes it a small pill of play / pause and itself, and back -->
 <div id="autoBar" role="region" aria-label="Auto-scroll" data-i18n-attr="aria-label">
+  <button id="autoMin" title="Make it small" aria-label="Make it small" aria-expanded="true" data-i18n-attr="aria-label title"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   <button id="autoSlower" title="Slower" aria-label="Slower" data-i18n-attr="aria-label title"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
   <span class="speed" id="autoSpeed">1.0×</span>
   <button id="autoFaster" title="Faster" aria-label="Faster" data-i18n-attr="aria-label title"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg></button>
