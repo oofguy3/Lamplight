@@ -10163,8 +10163,10 @@
      Auto-scroll (scroll flow) / timed page turns (pages flow)
      ============================================================ */
   var Auto = (function(){
-    var bar = $("#autoBar"), speedEl = $("#autoSpeed"), playBtn = $("#autoPlay");
+    var bar = $("#autoBar"), speedEl = $("#autoSpeed"), playBtn = $("#autoPlay"), minBtn = $("#autoMin"), view = $("#docView");
     var on = false, paused = false, mult = parseFloat(Store.get("ll_autoscroll") || "1") || 1, raf = null, lastT = 0, acc = 0, pageTimer = null;
+    /* why it is paused: "user" (the pause button, a key, the menu), "touch" (a finger on the page), "hidden" (the app left) */
+    var why = null, startT = 0, shift = 0, moved = false, x0 = 0, y0 = 0, resumeT = null;
     function pxPerSec(){
       /* base speed from the measured reading rate: words per second × height per word */
       var lineH = state.size * state.lh;
@@ -10172,17 +10174,38 @@
       var wordsPerLine = Math.max(4, colW / (state.size * 0.5) / 6);   /* ~6 characters per word incl. the space */
       return (Progress.wpm() / 60) / wordsPerLine * lineH * mult;
     }
-    function label(){ speedEl.textContent = dec(mult, 1) + "\u00D7"; }
+    function label(){
+      speedEl.textContent = dec(mult, 1) + "\u00D7";
+      var w = Math.round(Progress.wpm() * mult);
+      speedEl.title = _t("About {n} words a minute", { n: w });
+    }
+    /* the page scrolls by whole pixels only (a phone's browser rounds the rest away), so at a slow pace the text jumped a
+       pixel every few frames. The fraction left over moves the text itself (a transform on the view, in steps of the
+       screen's own pixels), so it glides a screen pixel at a time; it is undone whenever the motion stops */
+    function setShift(px){
+      if (px === shift) return;
+      shift = px;
+      view.style.transform = px ? "translateY(" + (-px) + "px)" : "";
+    }
+    /* the first moment after a start or a resume comes in gently (a jolt makes the eye lose its line) */
+    var EASE = 700;
     function step(t){
       if (!on || paused) return;
-      if (lastT){ acc += pxPerSec() * (t - lastT) / 1000; }
+      if (!startT) startT = t;
+      if (lastT){
+        var k = Math.min(1, (t - startT) / EASE);
+        acc += pxPerSec() * k * k * (3 - 2 * k) * Math.min(100, t - lastT) / 1000;
+      }
       lastT = t;
       if (acc >= 1){
-        var d = Math.floor(acc); acc -= d;
+        var d = Math.floor(acc);
         var h = document.documentElement, before = h.scrollTop;
         window.scrollBy(0, d);
-        if (h.scrollTop === before && before + h.clientHeight >= h.scrollHeight - 2){ stop(); Marks.toast(_t("End of document")); return; }
+        if (h.scrollTop === before && before + h.clientHeight >= h.scrollHeight - 2){ end(); return; }
+        acc -= d;
       }
+      var dpr = window.devicePixelRatio || 1;
+      setShift(Math.floor(acc * dpr) / dpr);
       raf = requestAnimationFrame(step);
     }
     function schedulePage(){
@@ -10193,32 +10216,93 @@
       pageTimer = setTimeout(function(){
         if (!on || paused) return;
         var atEnd = state.mode === "doc" ? state.page >= state.totalPages - 1 : state.pdfPageNum >= (state.pdfDoc ? state.pdfDoc.numPages : 1);
-        if (atEnd){ stop(); Marks.toast(_t("End of document")); return; }
+        if (atEnd){ end(); return; }
         turn(1); schedulePage();
       }, secs * 1000 / mult);
     }
     function run(){
-      cancelAnimationFrame(raf); lastT = 0; acc = 0;
+      cancelAnimationFrame(raf); lastT = 0; startT = 0; acc = 0; setShift(0);
+      bar.classList.toggle("running", on && !paused);
       if (state.flow === "pages") schedulePage(); else raf = requestAnimationFrame(step);
     }
+    function phone(){ return typeof PhoneBar !== "undefined" && PhoneBar && document.body.classList.contains("phonebar"); }
     function start(){
       if (state.mode !== "doc" && state.mode !== "pdf") return;
-      on = true; paused = false; bar.classList.add("on"); document.body.classList.add("auto-on"); label(); playIcon(playBtn, true); playBtn.setAttribute("aria-label", _t("Pause"));
+      on = true; paused = false; why = null; bar.classList.add("on"); document.body.classList.add("auto-on"); label(); playIcon(playBtn, true); playBtn.setAttribute("aria-label", _t("Pause"));
+      /* a phone: the text has the screen to itself (the strip comes back with a scroll up, a pause or the end) */
+      if (phone()) PhoneBar.away(true);
       run();
     }
-    function stop(){ on = false; paused = false; cancelAnimationFrame(raf); clearTimeout(pageTimer); bar.classList.remove("on"); document.body.classList.remove("auto-on"); }
-    function pause(){ paused = true; cancelAnimationFrame(raf); clearTimeout(pageTimer); playIcon(playBtn, false); playBtn.setAttribute("aria-label", _t("Resume")); }
-    function resume(){ paused = false; playIcon(playBtn, true); playBtn.setAttribute("aria-label", _t("Pause")); run(); }
-    playBtn.addEventListener("click", function(){ if (paused) resume(); else pause(); });
+    function stop(){
+      on = false; paused = false; why = null; clearTimeout(resumeT); cancelAnimationFrame(raf); clearTimeout(pageTimer); setShift(0);
+      bar.classList.remove("on", "running"); document.body.classList.remove("auto-on");
+      if (phone()) PhoneBar.away(false);
+    }
+    function end(){ stop(); Marks.toast(_t("End of document")); }
+    function pause(reason){
+      paused = true; why = typeof reason === "string" ? reason : "user"; clearTimeout(resumeT);
+      cancelAnimationFrame(raf); clearTimeout(pageTimer); setShift(0);
+      bar.classList.remove("running"); playIcon(playBtn, false); playBtn.setAttribute("aria-label", _t("Resume"));
+    }
+    function resume(){ paused = false; why = null; clearTimeout(resumeT); playIcon(playBtn, true); playBtn.setAttribute("aria-label", _t("Pause")); run(); }
+    playBtn.addEventListener("click", function(){ if (paused) resume(); else pause("user"); });
     $("#autoStop").addEventListener("click", stop);
-    $("#autoSlower").addEventListener("click", function(){ mult = Math.max(0.3, +(mult - 0.1).toFixed(1)); label(); Store.set("ll_autoscroll", String(mult)); if (on && !paused) run(); });
-    $("#autoFaster").addEventListener("click", function(){ mult = Math.min(4, +(mult + 0.1).toFixed(1)); label(); Store.set("ll_autoscroll", String(mult)); if (on && !paused) run(); });
-    /* a wheel or touch pauses so the reader can take over */
-    window.addEventListener("wheel", function(){ if (on && !paused) pause(); }, { passive: true });
-    document.addEventListener("touchstart", function(e){ if (on && !paused && !e.target.closest("#autoBar")) pause(); }, { passive: true });
-    document.addEventListener("visibilitychange", function(){ if (on && document.visibilityState === "hidden") pause(); });
+    /* small or full; kept for next time */
+    function setMin(v){
+      bar.classList.toggle("min", !!v);
+      Store.set("ll_auto_min", v ? "1" : "0");
+      var l = v ? _t("Show the auto-scroll controls") : _t("Make it small");
+      minBtn.setAttribute("aria-label", l); minBtn.title = l; minBtn.setAttribute("aria-expanded", v ? "false" : "true");
+    }
+    setMin(Store.get("ll_auto_min") === "1");
+    minBtn.addEventListener("click", function(){ setMin(!bar.classList.contains("min")); });
+    /* slower and faster: a tap is one step; held, it keeps going */
+    function nudge(d){ mult = Math.max(0.3, Math.min(4, +(mult + d).toFixed(1))); label(); Store.set("ll_autoscroll", String(mult)); if (on && !paused && state.flow === "pages") schedulePage(); }
+    function holdable(btn, d){
+      var t = null, held = false;
+      function release(){ clearTimeout(t); t = null; }
+      btn.addEventListener("pointerdown", function(e){
+        if (e.button !== undefined && e.button !== 0) return;
+        held = true; nudge(d);
+        t = setTimeout(function rep(){ nudge(d); t = setTimeout(rep, 110); }, 450);
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(function(ev){ btn.addEventListener(ev, release); });
+      /* the click after a press was the press; a click of its own (a key) is one step */
+      btn.addEventListener("click", function(){ if (held){ held = false; return; } nudge(d); });
+    }
+    holdable($("#autoSlower"), -0.1);
+    holdable($("#autoFaster"), 0.1);
+    /* the reader's own hand: a wheel pauses for good; a finger pauses while it is down, and a finger that moved the
+       text (to look back, or on) hands it back a moment after it lifts. A tap pauses and stays paused */
+    window.addEventListener("wheel", function(){ if (on && !paused) pause("user"); }, { passive: true });
+    document.addEventListener("touchstart", function(e){
+      if (!on || e.target.closest("#autoBar")) return;
+      clearTimeout(resumeT);
+      if (e.touches.length === 1){ x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; moved = false; }
+      if (!paused) pause("touch");
+    }, { passive: true });
+    document.addEventListener("touchmove", function(e){
+      if (!on || !e.touches.length) return;
+      if (Math.abs(e.touches[0].clientX - x0) > 10 || Math.abs(e.touches[0].clientY - y0) > 10) moved = true;
+    }, { passive: true });
+    document.addEventListener("touchend", function(e){
+      if (!on || !paused || why !== "touch" || e.touches.length) return;
+      if (!moved){ why = "user"; return; }        /* a tap: paused until the play button */
+      clearTimeout(resumeT);
+      resumeT = setTimeout(handBack, 1000);
+    }, { passive: true });
+    /* back, unless the reader is doing something else now (a card, the dock, a panel, a selection) */
+    function handBack(){
+      if (!on || !paused || why !== "touch") return;
+      var b = document.body, sel = window.getSelection();
+      if (b.classList.contains("dock-open") || document.querySelector("#dictCard.open, #sheet.open, #side.open, #moreMenu.open, #pop.open") ||
+          (sel && !sel.isCollapsed && String(sel).trim()) || document.visibilityState !== "visible"){ why = "user"; return; }
+      resume();
+    }
+    document.addEventListener("visibilitychange", function(){ if (on && document.visibilityState === "hidden" && !paused) pause("hidden"); });
     Menu.add({ order: 51, group: "reading", icon: ICONS.auto, label: function(){ return on ? _t("Stop auto-scroll") : _t("Auto-scroll"); }, key: "A", run: function(){ if (on) stop(); else start(); }, show: function(){ return state.mode === "doc" || state.mode === "pdf"; } });
-    return { start: start, stop: stop, pause: pause, resume: resume, isOn: function(){ return on; }, isPaused: function(){ return paused; }, pxPerSec: pxPerSec, mult: function(){ return mult; } };
+    return { start: start, stop: stop, pause: pause, resume: resume, isOn: function(){ return on; }, isPaused: function(){ return paused; }, pxPerSec: pxPerSec, mult: function(){ return mult; },
+             isMin: function(){ return bar.classList.contains("min"); }, setMin: setMin, shift: function(){ return shift; }, why: function(){ return why; } };
   })();
 
   /* ============================================================

@@ -1855,6 +1855,19 @@
     font-family:var(--ui-font); transition:background var(--t-theme) ease, border-color var(--t-theme) ease;
   }
   #autoBar.on{display:flex;}
+  /* small: play / pause and the button that brings the rest back; while the text moves it steps back a little */
+  #autoBar.min :is(#autoSlower, #autoSpeed, #autoFaster, #autoStop){display:none;}
+  #autoBar.min.running{opacity:.72;}
+  /* full again under a mouse or a keyboard's focus (a finger's tap leaves a sticky hover and focus behind: not those) */
+  @media (hover:hover){ #autoBar.min.running:hover{opacity:1;} }
+  #autoBar.min.running:has(:focus-visible){opacity:1;}
+  #autoBar #autoMin svg{transition:transform var(--t-fade) ease;}
+  #autoBar.min #autoMin svg{transform:rotate(180deg);}
+  /* a phone: while it runs the strip steps away (Auto), and the pill sits in its corner, low on the screen */
+  #autoBar{transition:background var(--t-theme) ease, border-color var(--t-theme) ease, bottom .22s var(--ease-out), opacity var(--t-fade) ease;}
+  body.phonebar.strip-away:not(.tts-on):not(.dock-open):not(.eink) #autoBar{bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);}
+  /* the text slides by the fraction of a pixel the page cannot scroll (Auto's shift) */
+  body.auto-on #docView{will-change:transform;}
   #autoBar button{
     width:40px; height:40px; display:flex; align-items:center; justify-content:center; padding:0;
     border:0; border-radius:var(--r-pill); background:transparent; color:var(--ink); cursor:pointer; transition:background-color var(--t-fade);
