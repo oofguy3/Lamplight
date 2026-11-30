@@ -49,7 +49,9 @@ function longBook(){
   let ms = await setFocus(true);
   await page.waitForTimeout(1200);
   st = await page.evaluate(() => ({ bold: document.querySelectorAll("#doc b.ll-focus").length, chunks: document.querySelectorAll("#doc span.ll-fchunk").length }));
-  R.check("focus on, on a " + text0.length + "-character .txt: well under 2 s (cutting it into paragraphs was quadratic)", ms < 2000 && st.bold > 0 && st.chunks > 4000, ms + " ms, " + JSON.stringify(st));
+  const pieces0 = await page.evaluate(() => document.querySelectorAll("#doc div.plain > span.ll-fchunk").length);
+  R.check("focus on, on a " + text0.length + "-character .txt: well under 2 s (the text comes in pieces of a few thousand characters, which focus reads in)",
+    ms < 2000 && st.bold > 0 && st.chunks > 200 && st.chunks === pieces0, ms + " ms, " + JSON.stringify(st) + " pieces " + pieces0);
   /* a search hit far on, in a paragraph not bolded yet, whose end falls inside a word's bold start ("eens" in "eensklaps") */
   await page.evaluate(() => window.Search.openPanel());
   await page.fill("#findInput", "eens");
@@ -66,9 +68,11 @@ function longBook(){
   for (let k = 0; k < 20; k++){ await page.evaluate(() => window.scrollBy(0, innerHeight * 0.9)); await page.waitForTimeout(60); }
   await page.waitForTimeout(600);
   ms = await setFocus(false);
-  st = await page.evaluate(() => ({ bold: document.querySelectorAll("#doc b.ll-focus").length, chunks: document.querySelectorAll("#doc span.ll-fchunk").length, nodes: window.__ll.Anchor.textNodes().length, same: false }));
+  st = await page.evaluate(() => ({ bold: document.querySelectorAll("#doc b.ll-focus").length, chunks: document.querySelectorAll("#doc span.ll-fchunk").length, nodes: window.__ll.Anchor.textNodes().length }));
   const text1 = await page.evaluate(() => document.getElementById("doc").textContent);
-  R.check("focus off: under 2 s (putting it back together took minutes), back to one text node, the text exactly as it was", ms < 2000 && st.bold === 0 && st.chunks === 0 && st.nodes === 1 && text1 === text0, ms + " ms, " + JSON.stringify(st));
+  st.same = text1 === text0;
+  R.check("focus off: under 2 s (putting it back together took minutes), one text node a piece again, the text exactly as it was",
+    ms < 2000 && st.bold === 0 && st.chunks === pieces0 && st.nodes === pieces0 && st.same, ms + " ms, " + JSON.stringify(st));
   await A.close();
 
   /* ---------- 2. speed reading: its word is the place ---------- */
