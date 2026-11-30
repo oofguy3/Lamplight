@@ -70,7 +70,7 @@ const title = (page) => page.$eval("#sideTitle", (e) => e.textContent);
   await page.keyboard.press("/");
   await page.fill("#findInput", "puddles glitter");
   await page.clock.runFor(400); await page.waitForTimeout(100);
-  await page.click("#findPrev");                   /* from the first match back round to the last */
+  await page.evaluate(() => window.Search.go(-1, true));   /* the last match: search starts at the reader's place, so this is picked */
   await page.clock.runFor(100);
   await page.keyboard.press("Escape");
   await page.clock.runFor(95000); await page.waitForTimeout(100);

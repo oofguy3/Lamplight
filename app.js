@@ -2652,7 +2652,7 @@
           if (!live()) return;
           var wrap = document.createElement("div");
           wrap.className = "plain";
-          wrap.textContent = txt;
+          wrap.appendChild(plainNodes(txt));
           $("#doc").innerHTML = "";
           $("#doc").appendChild(wrap);
           if (typeof Songs !== "undefined" && Songs) Songs.scan();
@@ -2663,6 +2663,33 @@
         }).catch(fail);
       }
     } catch(err){ fail(err); }
+  }
+  /* a plain-text book as a run of blocks, a paragraph each (cut after the first newline of a blank line,
+     and a long stretch without one at line ends, every few thousand characters): the same characters,
+     so every offset, mark and saved place is the same, but finding the text at a point of the page
+     (each turn in Pages flow, the place saved as the reader goes) measures one paragraph, not a whole
+     novel in a single text node. They are the blocks Focus reads in (span.ll-fchunk, cut by the same
+     rule as its chunkPlain), and translation puts a paragraph's translation after its block; a merge
+     of text nodes (normalize, after a highlight or a looked-up word) never makes the novel one node again */
+  function plainNodes(raw){
+    var f = document.createDocumentFragment(), MAX = 4000, last = 0, re = /\r?\n[ \t\r]*\n/g, m;
+    function cut(at){
+      if (at <= last) return;
+      var sp = document.createElement("span"); sp.className = "ll-fchunk";
+      sp.appendChild(document.createTextNode(raw.slice(last, at)));
+      f.appendChild(sp); last = at;
+    }
+    function lines(upto){
+      while (upto - last > MAX){ var nl = raw.lastIndexOf("\n", last + MAX - 1000); if (nl <= last) break; cut(nl + 1); }
+    }
+    while ((m = re.exec(raw))){
+      var c = m.index + m[0].indexOf("\n") + 1;
+      lines(c);
+      cut(c);
+    }
+    lines(raw.length);
+    cut(raw.length);
+    return f;
   }
   /* the book's own title, once the text is in: the bar, the library, the tab */
   function docTitle(t){
@@ -3854,7 +3881,13 @@
       if (b) b.focus({ preventScroll: true });
     }
     /* the book to carry on with: the first pinned one, else the one opened last */
-    function upNext(){ var top = pinnedList(); return top.length ? top[0] : books[0]; }
+    /* what the Continue card opens: the book being read (opened last, begun and not finished) — pinning
+       another to read later doesn't take its place — and otherwise the first pinned book, queued up next */
+    function upNext(){
+      var top = pinnedList(), last = books[0], p = last ? pctOf(last) : 0;
+      if (last && p >= 1 && p < 98) return last;
+      return top.length ? top[0] : last;
+    }
     /* pinned and not opened since it was pinned: it is waiting, not half-read */
     function waiting(b){ return !!(b && b.pinned) && !(b.opened > b.pinned); }
     /* "about 2 h 10 min left · ≈ 4 more evenings", from the shared estimate in Stats */
@@ -3895,7 +3928,7 @@
       var pct = pctOf(b), name = escapeHtml(bookName(b)), again = pct >= 98, left = forecastOf(b);
       var lead = again ? _t("Read again") : waiting(b) ? _t("Up next") : _t("Continue reading");
       return '<button type="button" id="continueCard" data-file="' + escapeHtml(b.name) + '" title="' + (again ? _t("Read {name} again", { name: name }) : _t("Continue reading {name}", { name: name })) + '">' +
-        '<span class="cc-ring" style="--p:' + pct + '%" aria-hidden="true"><span>' + (pct ? pct + "%" : _t("new")) + '</span></span>' +
+        '<span class="cc-ring" style="--p:' + pct + '%" aria-hidden="true"><span>' + (pct ? pct + "%" : "") + '</span></span>' +
         '<span class="cc-main"><span class="label">' + lead + '</span><span class="cc-title">' + name + '</span>' +
         '<span class="cc-meta"><span class="lib-type">' + escapeHtml(b.type) + '</span><span>' + (pct ? pct + "%" : _t("new")) + ' · ' + ago(b.opened) + '</span>' +
         (left ? '<span class="cc-left">' + escapeHtml(left) + '</span>' : '') + '</span></span>' +
@@ -4358,6 +4391,10 @@
       toastEl.classList.add("on");
       clearTimeout(toastTimer); toastTimer = setTimeout(function(){ toastEl.classList.remove("on", "act"); }, ms || (act && act.run ? 4000 : 1800));
     }
+    /* an Undo belongs to the book it was offered in: another book opening takes it away */
+    document.addEventListener("ll:fileopened", function(){
+      if (toastEl && toastEl.classList.contains("act")){ clearTimeout(toastTimer); toastEl.classList.remove("on", "act"); }
+    });
 
     /* ---- popover on a highlight ---- */
     function hidePop(){ pop.classList.remove("on"); popKey = null; }
@@ -5308,16 +5345,44 @@
       painted = [];
       if (hasHL){ CSS.highlights.delete("ll-find"); CSS.highlights.delete("ll-find-cur"); }
     }
+    /* every match is counted, and the 500 listed are the ones around the reader's place (a few before it,
+       the rest after): a common word in a long book no longer lists only its first chapters */
+    var MAXLIST = 500;
     function runDoc(q){
       var text = Anchor.textNodes().map(function(n){ return n.textContent; }).join("");
-      var re = rx(q), m, out = [];
-      while ((m = re.exec(text)) && out.length < 500){
-        out.push({ start: m.index, end: m.index + m[0].length, html: snippet(text, m.index, m.index + m[0].length) });
+      var re = rx(q), m, pos = [];
+      while ((m = re.exec(text)) && pos.length < 200000){
+        pos.push(m.index, m.index + m[0].length);
         if (!m[0].length) re.lastIndex++;
       }
-      var heads = headingIndex();
-      out.forEach(function(r){ r.where = sectionTitleFor(heads, r.start); });
+      var n = pos.length / 2, from = 0;
+      if (n > MAXLIST && origin !== null){
+        var k = 0; while (k < n && pos[2 * k] < origin) k++;
+        from = Math.max(0, Math.min(n - MAXLIST, k - 40));
+      }
+      var out = [], heads = headingIndex();
+      for (var i = from; i < Math.min(n, from + MAXLIST); i++){
+        var a = pos[2 * i], b = pos[2 * i + 1];
+        out.push({ start: a, end: b, n: i, html: snippet(text, a, b), where: sectionTitleFor(heads, a) });
+      }
+      out.total = n;
       return Promise.resolve(out);
+    }
+    /* where the reader was when the search began: the first match at or after it is the one gone to,
+       and closing the search after a jump offers the way back to it */
+    var origin = null, jumped = false;
+    function here(){
+      if (state.mode !== "doc") return null;
+      var t = Library.topCharOffset();
+      if (typeof t === "number") return t;
+      /* under a scrim (the dock) the page can't be read off: the place last saved */
+      var pos = Library.positionFor(Library.currentId());
+      return pos && typeof pos.off === "number" ? pos.off : null;
+    }
+    function nearest(){
+      if (origin === null || state.mode !== "doc") return 0;
+      for (var i = 0; i < results.length; i++) if (results[i].start >= origin) return i;
+      return 0;
     }
     function runPdf(q, myGen){
       var doc = state.pdfDoc;
@@ -5350,16 +5415,16 @@
         if (myGen !== gen || !out) return;
         results = out;
         renderResults();
-        if (results.length){ go(0, true); }
+        if (results.length){ go(nearest(), true); }
       });
     }
     function renderResults(){
       if (!listEl) return;
       if (!query || query.length < 2){ statusEl.textContent = ""; listEl.innerHTML = '<div class="empty-note">' + _t("Type at least two letters.") + '</div>'; return; }
-      var many = results.length >= 500, at = { i: cur + 1, total: results.length };
+      var total = results.total || results.length, many = total >= 200000, at = { i: cur >= 0 && results[cur] && results[cur].n !== undefined ? results[cur].n + 1 : cur + 1, total: total };
       statusEl.textContent = !results.length ? _t("No matches")
-        : cur >= 0 ? (many ? _t("500+ matches \u00B7 {i} of {total}", at) : _tn(results.length, "{n} match \u00B7 {i} of {total}", "{n} matches \u00B7 {i} of {total}", at))
-        : (many ? _t("500+ matches") : _tn(results.length, "{n} match", "{n} matches"));
+        : cur >= 0 ? (many ? _t("500+ matches \u00B7 {i} of {total}", at) : _tn(total, "{n} match \u00B7 {i} of {total}", "{n} matches \u00B7 {i} of {total}", at))
+        : (many ? _t("500+ matches") : _tn(total, "{n} match", "{n} matches"));
       var bl = bookLang();
       listEl.innerHTML = results.length ? results.map(function(r, i){
         return '<div class="find-item' + (i === cur ? ' cur' : '') + '" data-i="' + i + '" role="button" tabindex="0" data-no-i18n>' + (r.where ? '<span class="find-where"' + (state.mode === "pdf" ? '' : ' lang="' + bl + '"') + '>' + esc(r.where) + '</span>' : '') + '<span lang="' + bl + '">' + r.html + '</span></div>';
@@ -5370,6 +5435,7 @@
       cur = (i + results.length) % results.length;
       var r = results[cur];
       if (Journal) Journal.jumped();
+      jumped = true;
       if (state.mode === "pdf") Toc.goPdfPage(r.page);
       else {
         revealOffset(r.start, { center: true });
@@ -5403,7 +5469,16 @@
       setTimeout(function(){ input.focus(); if (query) input.select(); }, 60);
     }
     function openPanel(){
-      Side.open("find", _t("Search"), render, function(){ /* keep matches painted until the next document */ }, { family: "doc" });
+      if (!Side.is("find")){ origin = here(); jumped = false; }
+      /* the matches stay painted until the next document; a jump made from here can be taken back */
+      Side.open("find", _t("Search"), render, function(){
+        var o = origin, was = jumped;
+        origin = null; jumped = false;
+        if (!was || o === null || state.mode !== "doc") return;
+        var now = here();
+        if (now !== null && Math.abs(now - o) < 400) return;
+        Marks.toast(_t("Search took you to a match."), { action: _t("Go back"), ms: 8000, run: function(){ if (state.mode === "doc") revealOffset(o); } });
+      }, { family: "doc" });
     }
     function reset(){ query = ""; results = []; cur = -1; clearPaint(); }
     function refresh(){ if (results.length && state.mode === "doc") paint(); }
@@ -10554,8 +10629,7 @@
         if (p && !seen.get(p)){ seen.set(p, true); parents.push(p); }
       });
       parents.forEach(flatten);
-      /* a plain-text file's div: its chunks go the same way, once their bold starts are gone */
-      Array.prototype.forEach.call(doc.querySelectorAll("div.plain"), function(d){ if (d.querySelector("span.ll-fchunk")) flatten(d); });
+      /* a plain-text file's div keeps its chunks: they are how the text came in (plainNodes) */
       Anchor.invalidate();
       if (window.Search && Search.refresh) Search.refresh();
     }
@@ -10571,7 +10645,9 @@
         else { end(); out.push(n); }
       }
       for (c = p.firstChild; c; c = c.nextSibling){
-        if (isFocus(c) || (c.nodeType === 1 && c.tagName === "SPAN" && c.classList.contains("ll-fchunk"))){ for (k = c.firstChild; k; k = k.nextSibling) add(k); }
+        /* a plain-text div's chunk stays a node of its own: one node of a whole novel is slow to measure (plainNodes) */
+        if (c.nodeType === 1 && c.tagName === "SPAN" && c.classList.contains("ll-fchunk")){ end(); for (k = c.firstChild; k; k = k.nextSibling) add(k); end(); }
+        else if (isFocus(c)){ for (k = c.firstChild; k; k = k.nextSibling) add(k); }
         else add(c);
       }
       end();
@@ -10999,11 +11075,15 @@
           var b = e.target.closest("button");
           if (!b) return;
           if (b.id === "recapRead") toggleSpeech();
-          else if (b.id === "recapGo" || b.id === "recapX") close();
+          else if (b.id === "recapGo" || b.id === "recapX") done();
         });
-        card.addEventListener("keydown", function(e){ if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); close(); } });
+        card.addEventListener("keydown", function(e){ if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); done(); } });
       }
       cardSess = { x: x, r: r };
+      /* the line the reader stopped at sits under the card: kept, to come back to when it closes */
+      var pos = Library.positionFor(Library.currentId());
+      resume = state.mode !== "doc" ? null : Library.restoring() && pos && typeof pos.off === "number" ? pos.off : Library.topCharOffset();
+      cardY = window.scrollY;
       var names = r.cast.map(function(c){ return c.name; });
       card.innerHTML =
         '<div class="recap-head">' + ICONS.recap + '<h2 class="recap-title" id="recapTitle">' + _t("Previously…") + '</h2>' +
@@ -11021,8 +11101,28 @@
       setTimeout(function(){ if (card.classList.contains("on")) live.textContent = _t("Previously: a recap of your last reading, {when}, is at the top of the page.", { when: ago(x.t1) }); }, 120);
       if (asked){ opener = document.activeElement; var go = card.querySelector("#recapGo"); if (go) go.focus({ preventScroll: true }); }
     }
+    /* Continue, the ✕ or Escape: the card goes, and the line the reader stopped at is back at the top
+       (a look at the text under the card had moved it) */
+    var resume = null, cardY = 0, userAt = 0;
+    function done(){
+      var r = resume;
+      close();
+      if (r === null || state.mode !== "doc") return;
+      var now = Library.topCharOffset();
+      if (now === null || now !== r) revealOffset(r);
+    }
+    /* the reader scrolling on is reading on: the card steps aside, and the page stays where they took it */
+    ["touchstart", "wheel", "keydown"].forEach(function(t){ window.addEventListener(t, function(){ userAt = Date.now(); }, { passive: true, capture: true }); });
+    document.addEventListener("ll:fileopened", function(){ userAt = 0; });
+    window.addEventListener("scroll", function(){
+      if (!card || !card.classList.contains("on")) return;
+      /* the app's own moves (the jump back to the place, a relayout) set the mark the reader's are measured from */
+      if (Date.now() - userAt > 1000 || state.opening || Library.restoring()){ cardY = window.scrollY; return; }
+      if (Math.abs(window.scrollY - cardY) >= 48) close(true);
+    }, { passive: true });
     function close(quiet){
       if (!card || !card.classList.contains("on")) return;
+      resume = null;
       stopSpeech();
       var inside = card.contains(document.activeElement);
       card.classList.remove("on"); card.innerHTML = ""; cardSess = null;
@@ -11034,7 +11134,7 @@
     document.addEventListener("keydown", function(e){
       if (e.key !== "Escape" || !card || !card.classList.contains("on") || Side.current() || Menu.isOpen() || $("#pop").classList.contains("open") ||
           $("#sheet").classList.contains("open") || document.querySelector("#dictCard.open, #rsvp.on") || document.body.classList.contains("dock-open")) return;
-      close();
+      done();
     });
     /* the library, or a PDF turned into a page of status: the card belongs to the book */
     if (window.MutationObserver) new MutationObserver(function(){ if (state.mode !== "doc" && state.mode !== "pdf") close(true); })
@@ -11743,6 +11843,9 @@
       document.body.classList.toggle("strip-away", away);
     }
     ["touchstart", "touchmove", "wheel", "keydown"].forEach(function(t){ window.addEventListener(t, function(){ userAt = Date.now(); }, { passive: true, capture: true }); });
+    /* the tap that opened a book (Continue, a title in the switcher) is not a scroll: the jump back to
+       the reader's place lands well inside that second, and the strip was sent away before the first line */
+    document.addEventListener("ll:fileopened", function(){ userAt = 0; if (away && !(Zen && Zen.isOn())) setAway(false); });
     /* a turn of the phone lays the text out again and scrolls it back to its place: not the reader's scroll,
        and the strip is there when the phone is upright again */
     var sizedAt = 0, lastW = window.innerWidth;
@@ -11754,7 +11857,8 @@
     window.addEventListener("scroll", function(){
       var y = window.scrollY, d = y - lastY;
       lastY = y;
-      if (!d || !document.body.classList.contains("phonebar") || pagedActive() || isDockOpen() || Date.now() - userAt > 1000 || Date.now() - sizedAt < 800) return;
+      if (!d || !document.body.classList.contains("phonebar") || pagedActive() || isDockOpen() || Date.now() - userAt > 1000 || Date.now() - sizedAt < 800 ||
+          state.opening || Library.restoring()) return;
       moved = (moved < 0) === (d < 0) ? moved + d : d;
       if (moved >= 24 && !away) setAway(true);
       else if (moved <= -24 && away) setAway(false);
@@ -12783,6 +12887,16 @@
   }
   $("#docView").addEventListener("click", tapNav);
   $("#pdf").addEventListener("click", tapNav);
+  /* a phone in Pages flow once a turn has sent the strip away: the band below the page, where the
+     lamp was, is bare page — a tap there opens the dock, as the strip's own band in the page does */
+  document.addEventListener("click", function(e){
+    var b = document.body.classList;
+    if (!pagedActive() || !b.contains("phonebar") || b.contains("zen") || b.contains("dock-open")) return;
+    var t = e.target;
+    if (t !== document.body && t !== document.documentElement && t !== $("#main")) return;
+    var r = (state.mode === "pdf" ? $("#pdf") : $("#docView")).getBoundingClientRect();
+    if (e.clientY >= r.bottom - 1) PhoneBar.openDock();
+  });
 
   /* swipes in Pages flow: sideways turns the page; down on the page shows the bars, up hides them
      (the page itself never scrolls vertically in Pages flow — a zoomed PDF page that does keeps its

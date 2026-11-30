@@ -409,6 +409,8 @@ const DUTCH = ["The Project Gutenberg eBook of Eline Vere. This eBook is for the
     await openFixture(page, "sample.txt");
     const before = await snapshot(page);
     const paras = await page.evaluate(() => document.querySelector("#doc .plain").textContent.split(/\n[ \t]*\n/).filter((p) => /[A-Za-z].*[A-Za-z]/.test(p)).length);
+    /* the text comes in as a block per paragraph (span.ll-fchunk), a text node each */
+    const pieces = await page.evaluate(() => document.querySelector("#doc .plain").childNodes.length);
     await page.evaluate(() => window.llTranslate ? window.llTranslate.togglePage() : window.__ll.need(["translate"]).then(() => window.llTranslate.togglePage()));
     const st = await waitDone(page);
     const plain = await page.evaluate(() => {
@@ -432,7 +434,8 @@ const DUTCH = ["The Project Gutenberg eBook of Eline Vere. This eBook is for the
     await shot(page, "translate-only-phone-dusk");
     await page.evaluate(() => window.llTranslate.showOriginal());
     const merged = await page.evaluate(() => ({ nodes: document.querySelector("#doc .plain").childNodes.length, tr: document.querySelectorAll(".ll-tr, .ll-trsrc").length, text: document.getElementById("doc").textContent }));
-    R.check("plain text: Show original merges the text node back", merged.nodes === 1 && merged.tr === 0 && merged.text === before.text, JSON.stringify({ nodes: merged.nodes, tr: merged.tr }));
+    R.check("plain text: Show original merges the text nodes back", merged.nodes === pieces && merged.tr === 0 && merged.text === before.text,
+      JSON.stringify({ nodes: merged.nodes, pieces: pieces, tr: merged.tr, each: await page.evaluate(() => Array.from(document.querySelectorAll("#doc .plain > span.ll-fchunk")).every((c) => c.childNodes.length === 1)) }));
     /* Pause keeps what has arrived */
     await openFixture(page, "sample.md");
     await page.evaluate(() => { window.llTranslate.togglePage(); });

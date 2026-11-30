@@ -918,6 +918,9 @@ scenario("D3 three search hits with the panel open, then reading at the last one
   await page.type("#findInput", "garden");
   await settle(page, 400);
   await page.waitForFunction(() => /\d+ matches/.test(document.getElementById("findStatus").textContent), null, { timeout: 10000 });
+  /* search starts at the reader's place: the first match in the book is picked from the list, then Enter goes on from it */
+  await page.click('.find-item[data-i="0"]');
+  await page.focus("#findInput");
   const moves0 = (await st(page)).moves;
   for (let i = 0; i < 3; i++){ await page.clock.runFor(10000); await page.keyboard.press("Enter"); }
   const during = await st(page);

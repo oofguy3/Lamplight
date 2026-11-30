@@ -111,7 +111,7 @@ async function home(page){ await page.keyboard.press("h"); await page.waitForTim
   R.check("the Pinned and Recent labels appear and the heading becomes Library",
     (await groups(page)).join("|") === "Pinned|Recent" && (await headLabel(page)) === "Library", (await groups(page)).join("|"));
   c = await cont(page);
-  R.check("the Continue card follows the pin and says Up next", c.title === "sample.md" && c.lead === "Up next" && c.go === "Continue", JSON.stringify(c));
+  R.check("pinning a book to read later leaves the Continue card on the book being read", c.title === "sample.html" && c.lead === "Continue reading" && c.go === "Continue", JSON.stringify(c));
   R.check("the pin toggle keeps the focus", await page.evaluate(() => document.activeElement.classList.contains("lib-pin")));
 
   /* the p key on a focused card pins and unpins */
@@ -130,7 +130,7 @@ async function home(page){ await page.keyboard.press("h"); await page.waitForTim
   await page.waitForTimeout(150);
   list = await cards(page);
   R.check("Move down swaps the two pinned books", list[0].name === "sample.txt" && list[1].name === "sample.md", JSON.stringify(list.map((x) => x.name)));
-  R.check("the Continue card follows the new order", (await cont(page)).title === "sample.txt");
+  R.check("the Continue card stays on the book being read", (await cont(page)).title === "sample.html");
   const ends = await page.$$eval('#libList .lib-move', (bs) => bs.map((x) => x.dataset.move + ":" + (x.disabled ? "off" : "on")));
   R.check("the first has no Move up and the last no Move down", ends.join() === "up:off,down:on,up:on,down:off", ends.join());
   await card(page, 1).locator('[data-move="up"]').click();
@@ -143,7 +143,14 @@ async function home(page){ await page.keyboard.press("h"); await page.waitForTim
   list = await cards(page);
   R.check("pins and their order survive a reload", list[0].name === "sample.md" && list[1].name === "sample.txt" && list[2].name === "sample.html" &&
     list.filter((x) => x.pinned).length === 2, JSON.stringify(list.map((x) => x.name + "/" + x.pinned)));
-  R.check("the Continue card is still Up next for the first pin", (await cont(page)).lead === "Up next");
+  R.check("…and the card is still on the book being read", (await cont(page)).title === "sample.html");
+  /* the book being read finished: the first pin is up next */
+  await page.click("#continueCard");
+  await page.waitForFunction(() => document.getElementById("docView").style.display === "block", null, { timeout: 15000 });
+  await readSome(page, 1);
+  await home(page);
+  c = await cont(page);
+  R.check("with the book read to its end, the card offers the first pin, Up next", c.title === "sample.md" && c.lead === "Up next" && c.go === "Continue", JSON.stringify(c));
   /* opening a pinned book turns "Up next" into "Continue reading" */
   await page.click("#continueCard");
   await page.waitForFunction(() => document.getElementById("docView").style.display === "block", null, { timeout: 15000 });
@@ -170,7 +177,7 @@ async function home(page){ await page.keyboard.press("h"); await page.waitForTim
   let text = await panelText(page);
   R.check("rows for every kind of thing kept", /Books/.test(text) && /Reading positions/.test(text) && /Highlights and notes/.test(text) &&
     /Cached translations/.test(text) && /Read-aloud audio/.test(text) && /Reading stats/.test(text) && /Reading journal/.test(text) && /Saved themes/.test(text) && /App files and dictionary/.test(text), text.replace(/\n/g, " | ").slice(0, 320));
-  R.check("books are counted and sized", /Books\n3 files\n[\d.]+ (KB|MB)/.test(text), text.replace(/\n/g, " | ").slice(0, 120));
+  R.check("books are counted and sized", /Books\n3 files( · 1 finished)?\n[\d.]+ (KB|MB)/.test(text), text.replace(/\n/g, " | ").slice(0, 120));
   R.check("translations are counted as documents and single words", /Cached translations\n1 document · 2 words and sentences/.test(text), text.replace(/\n/g, " | "));
   const statDays = Object.keys(await page.evaluate(() => window.llStats.snapshot().days)).length;
   R.check("reading positions and stats are counted", /Reading positions\n3 books/.test(text) &&
