@@ -256,7 +256,10 @@ const SPEECH_STUB = `(() => {
     R.check("clicking Text scrolls the sheet to the Text group and marks the tab", textTop >= 0 && textTop < 80 && (await page.$eval('#sheetTabs [data-group="textGroup"]', (x) => x.classList.contains("on"))), String(textTop));
     await page.evaluate(() => { const s = document.getElementById("sheet"), g = document.getElementById("pdfGroup"); s.scrollTop = g.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop - 30; });
     await page.waitForTimeout(900);
-    R.check("scrolling to the PDF group activates the PDF tab", await page.$eval('#sheetTabs [data-group="pdfGroup"]', (x) => x.classList.contains("on")), await page.$eval("#sheetTabs .on", (x) => x.textContent));
+    /* a text is open, so the PDF group steps back and its button leaves the strip: under the strip it is passed
+       over, and the visible button before it stays marked (a hidden one marked left no button lit at all) */
+    const pdfMark = await page.evaluate(() => { const on = document.querySelector("#sheetTabs .on"); return { on: on && on.dataset.group, hidden: !!(on && on.hidden), pdfHidden: document.querySelector('#sheetTabs [data-group="pdfGroup"]').hidden, inert: document.getElementById("pdfGroup").inert }; });
+    R.check("scrolling to the faded PDF group (a text is open) keeps the visible Text button marked, and the group is out of reach", pdfMark.on === "textGroup" && !pdfMark.hidden && pdfMark.pdfHidden && pdfMark.inert, JSON.stringify(pdfMark));
     await page.evaluate(() => { document.getElementById("sheet").scrollTop = 0; }); await page.waitForTimeout(300);
     R.check("back at the top, Reading is marked again", await page.$eval('#sheetTabs [data-group="readingGroup"]', (x) => x.classList.contains("on")));
     const maxH = await page.$eval("#sheet", (s) => getComputedStyle(s).maxHeight);

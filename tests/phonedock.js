@@ -814,12 +814,15 @@ async function phonePage(b, url, prefs){
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await page.focus("#main"); await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300);
     R.check("the keys turn the page again once the dock is shut", (await pg()) === p0 + 1, String(await pg()));
-    /* the settings sheet (s) under a dock opened from the keyboard: the dock takes its place */
+    /* the settings sheet (s) is a dialog on a phone: the lamp behind it is out of reach until it closes, then the dock opens on top */
     await page.keyboard.press("s"); await page.waitForTimeout(400);
+    const behind = await page.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.classList.contains("open"), role: s.getAttribute("role"), modal: s.getAttribute("aria-modal"), lamp: document.getElementById("readFoot").inert, main: document.getElementById("main").inert }; });
+    R.check("the settings sheet on a phone is a modal dialog: the lamp and the page behind it are out of reach", behind.open && behind.role === "dialog" && behind.modal === "true" && behind.lamp && behind.main, JSON.stringify(behind));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(400);
     await page.focus("#dockBtn"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const st = await page.evaluate(() => { const d = document.getElementById("phoneDock").getBoundingClientRect(), at = document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2);
-      return { sheet: document.getElementById("sheet").classList.contains("open"), dock: document.body.classList.contains("dock-open"), onTop: !!at && !!at.closest("#phoneDock") }; });
-    R.check("the dock opened over the settings sheet closes the sheet and is on top", !st.sheet && st.dock && st.onTop, JSON.stringify(st));
+      return { sheet: document.getElementById("sheet").classList.contains("open"), dock: document.body.classList.contains("dock-open"), onTop: !!at && !!at.closest("#phoneDock"), lamp: document.getElementById("readFoot").inert, role: document.getElementById("sheet").getAttribute("role") }; });
+    R.check("once it is closed the lamp opens the dock, on top, and the sheet is a plain region again", !st.sheet && st.dock && st.onTop && st.role === "region", JSON.stringify(st));
     await ctx.close();
   });
 

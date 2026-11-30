@@ -275,7 +275,7 @@
     display:none; border-bottom:1px solid var(--line); background:var(--raise);
     border-radius:0 0 var(--r-xl) var(--r-xl); box-shadow:var(--shadow-2);
     transition:background var(--t-theme) ease, border-color var(--t-theme) ease;
-    max-height:min(78vh, 900px); overflow-y:auto; overscroll-behavior:contain;
+    max-height:min(78vh, 900px); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
   }
   /* the sheet drops from the bar and stays under it while the page scrolls, so settings can
      be changed from anywhere in a document */
@@ -601,7 +601,7 @@
   .hint.cap{margin-top:-6px;}
   .hint.cap[hidden]{display:none;}
   /* the note sits under the slider, so the value stays in the column with the others */
-  #weightNote{flex:0 0 100%; margin-left:100px; margin-top:-4px;}
+  #weightNote{flex:0 0 calc(100% - 100px); min-width:0; margin-left:100px; margin-top:-4px;}
   #weightNote[hidden]{display:none;}
   .phint{font-size:var(--fs-small); line-height:1.45; color:var(--muted); margin:-4px 0 2px;}
   #dimTimes[hidden], #qDimHint[hidden]{display:none;}
@@ -697,6 +697,9 @@
      choices each in place of the Spacing and Width sliders */
   @media (max-width:560px){
     #typePop .desk-row{display:none;}
+    /* a phone's column is the screen less its margins whatever the width is set to: the sheet's
+       Width slider moved nothing there either */
+    #widthRow{display:none;}
     #typePop .phone-row{display:flex;}
     #typePop .seg.choices{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px; flex:1 1 100%; width:auto; max-width:none; border-radius:var(--r-md); overflow:visible;}
     #typePop .seg.choices .chip{flex-direction:column; gap:2px; min-height:48px; padding:3px 2px; border-radius:var(--r-sm); line-height:1.2;}

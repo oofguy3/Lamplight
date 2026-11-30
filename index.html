@@ -150,7 +150,8 @@
       <label for="qWarm" data-i18n>Warmth</label><input type="range" id="qWarm" min="0" max="100" step="1" value="0"><span class="val" id="qWarmV">0 %</span>
     </div>
     <div class="prow"><label class="check" data-i18n><input type="checkbox" role="switch" id="qWarmAuto">Warm at night</label></div>
-    <!-- extra dim (Dim in app.js) and e-ink mode (Eink): the same controls as the sheet's -->
+    <!-- extra dim (Dim in app.js): the same controls as the sheet's. E-ink mode lives in Settings › Reading only:
+         one tap here, right under "Only at night", turned a dark screen white and the flow to Pages -->
     <div class="prow"><label class="check" data-i18n><input type="checkbox" role="switch" id="qDim" aria-describedby="dimHint">Extra dim</label></div>
     <!-- these two follow the Extra dim switch: they step back while it is off (app.css .dim-row) -->
     <div class="prow" id="qDimLevelRow">
@@ -159,7 +160,6 @@
     </div>
     <div class="prow" id="qDimNightRow"><label class="check" data-i18n><input type="checkbox" role="switch" id="qDimNight">Only at night</label></div>
     <div class="phint" id="qDimHint" hidden></div>
-    <div class="prow"><label class="check" data-i18n><input type="checkbox" role="switch" id="qEink" aria-describedby="einkHint">E-ink mode</label></div>
     <button type="button" class="pop-link" id="themeMore" data-i18n>More theme settings…<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
 </div>
@@ -305,7 +305,7 @@
       <div class="rowline"><label for="rLs" data-i18n>Letters</label><input type="range" id="rLs" min="0" max="0.12" step="0.01" value="0"><span class="val" id="vLs">0.00 em</span></div>
       <div class="rowline"><label for="rWs" data-i18n>Words</label><input type="range" id="rWs" min="0" max="0.4" step="0.02" value="0"><span class="val" id="vWs">0.00 em</span></div>
       <div class="rowline"><label for="rPgap" data-i18n>Paragraphs</label><input type="range" id="rPgap" min="0.4" max="2" step="0.1" value="0.95"><span class="val" id="vPgap">0.95 em</span></div>
-      <div class="rowline"><label for="rW" data-i18n>Width</label><input type="range" id="rW" min="320" max="960" step="20" value="720"><span class="val" id="vW">720 px</span></div>
+      <div class="rowline" id="widthRow"><label for="rW" data-i18n>Width</label><input type="range" id="rW" min="320" max="960" step="20" value="720"><span class="val" id="vW">720 px</span></div>
       <div class="rowline"><label for="rM" data-i18n>Margins</label><input type="range" id="rM" min="0" max="64" step="4" value="0"><span class="val" id="vM">0 px</span></div>
       <div class="rowline" id="weightRow"><label for="rWeight" data-i18n>Weight</label><input type="range" id="rWeight" min="300" max="800" step="50" value="400" aria-describedby="weightNote"><span class="val" id="vWeight">400</span>
         <span class="hint" id="weightNote" hidden data-i18n>This font has two weights.</span>
