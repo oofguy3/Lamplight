@@ -4434,7 +4434,7 @@
         '<div class="mark-kind">' + (m.kind === "bookmark" ? _tc("kind", "Bookmark") : _tc("kind", "Highlight")) + '<span>' + (m.pdfPage ? _t("page {n}", { n: m.pdfPage }) : pct + "%") + '</span></div>';
       if (m.kind === "bookmark") h += '<div class="mark-text">' + esc(labelOf(m)) + '</div>';
       else h += '<div class="mark-text q" data-color="' + esc(m.color || "accent") + '">' + esc(m.text || "") + '</div>';
-      if (editKey === m.key) h += '<textarea data-note="' + esc(m.key) + '" placeholder="' + _t("Your note\u2026 use #tags to group it") + '">' + esc(m.note || "") + '</textarea>';
+      if (editKey === m.key) h += '<textarea data-note="' + esc(m.key) + '" placeholder="' + _t("Your note\u2026 use #tags to group it") + '">' + esc(draft && draft.key === m.key ? draft.text : (m.note || "")) + '</textarea>';
       else h += '<div class="mark-note">' + noteHtml(m.note) + '</div>';
       return h + '<div class="mark-acts">' +
         (editKey === m.key ? '<button data-act="savenote">' + _t("Save note") + '</button><button data-act="cancel">' + _t("Cancel") + '</button>'
@@ -4502,12 +4502,25 @@
       if (ta) setTimeout(function(){ if (document.contains(ta)){ ta.focus(); ta.selectionStart = ta.value.length; } }, 80);
       else if (legendEdit) setTimeout(function(){ var el = body.querySelector(".mk-leg-in"); if (el){ el.focus(); el.select(); } }, 80);
     }
+    /* a note half written is kept as it is typed: a redraw (a filter, another note opened) shows it
+       again, and closing the panel any way at all (the scrim, Escape, a swipe, another panel) saves it */
+    var draft = null;
+    function keepDraft(){
+      var d = draft; draft = null;
+      if (!d) return;
+      var m = list.filter(function(x){ return x.key === d.key; })[0], v = d.text.trim();
+      if (!m || v === (m.note || "")) return;
+      m.note = v; m.updated = Date.now(); save(m);
+      if (m.kind === "highlight") restyle(m);
+    }
     function openPanel(focusKey){
-      editKey = focusKey || null; legendEdit = null;
-      Side.open("marks", _t("Bookmarks & notes"), renderPanel, function(){ editKey = null; legendEdit = null; }, { family: "doc" });
+      editKey = focusKey || null; legendEdit = null; draft = null;
+      Side.open("marks", _t("Bookmarks & notes"), renderPanel, function(){ keepDraft(); editKey = null; legendEdit = null; }, { family: "doc" });
     }
     Side.body.addEventListener("input", function(e){
-      if (!Side.is("marks") || e.target.id !== "markFind") return;
+      if (!Side.is("marks")) return;
+      if (e.target.dataset && e.target.dataset.note !== undefined){ draft = { key: e.target.dataset.note, text: e.target.value }; return; }
+      if (e.target.id !== "markFind") return;
       query = e.target.value;
       renderFilters(); renderList();
     });
@@ -4547,9 +4560,9 @@
       if (!b){ if (!e.target.closest("textarea")) reveal(m); return; }
       var act = b.dataset.act;
       if (act === "del"){ removeByHand(m); }
-      else if (act === "note"){ editKey = m.key; refreshPanel(); }
-      else if (act === "cancel"){ editKey = null; refreshPanel(); }
-      else if (act === "savenote"){ var ta = item.querySelector("textarea"); editKey = null; setNote(m, ta ? ta.value.trim() : ""); }
+      else if (act === "note"){ keepDraft(); editKey = m.key; refreshPanel(); }
+      else if (act === "cancel"){ draft = null; editKey = null; refreshPanel(); }
+      else if (act === "savenote"){ var ta = item.querySelector("textarea"); draft = null; editKey = null; setNote(m, ta ? ta.value.trim() : ""); }
     });
     Side.foot.addEventListener("click", function(e){
       if (!Side.is("marks")) return;
@@ -8692,7 +8705,9 @@
     function keyOf(d){ return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
     function dateOf(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
     function addDays(key, n){ var d = dateOf(key); d.setDate(d.getDate() + n); return keyOf(d); }
-    function todayKey(){ return keyOf(new Date()); }
+    /* a reading day runs from 4 in the morning to 4 the next: the chapter finished at half past
+       midnight still counts for the evening it began in, and keeps that evening's streak */
+    function todayKey(){ var d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return keyOf(d); }
 
     /* ---- storage: one JSON record, saved at most every 5 s and when the page goes away ---- */
     function fresh(){ return { v: 1, goal: 10, goals: { booksPerYear: 12, pagesPerYear: 0 }, days: {}, books: {}, best: { streak: 0, day: "" }, notified: "" }; }
@@ -8769,7 +8784,7 @@
 
     /* ---- goal and streak ---- */
     function met(key){ var d = data.days[key]; return !!d && d.ms >= data.goal * 60000; }
-    /* consecutive days up to today — or up to yesterday while today is still open: a streak lives until midnight */
+    /* consecutive days up to today — or up to yesterday while today is still open: a streak lives until the day ends at 4 am */
     function streak(){
       var k = todayKey(), n = 0;
       if (!met(k)) k = addDays(k, -1);
@@ -8799,6 +8814,12 @@
     if (window.MutationObserver) new MutationObserver(active).observe($("#pgInfo"), { childList: true, characterData: true, subtree: true });
     document.addEventListener("ll:fileopened", function(){ docKey = null; active(); renderWidget(); });
     function busy(){ return Speak.isPlaying() || (Auto.isOn() && !Auto.isPaused()) || Rsvp.isPlaying(); }
+    /* a panel, the settings, the dock or the menu over the page: browsing them is not reading (the
+       dictionary card is, a word looked up on the way) — unless the voice or auto-scroll reads on beneath */
+    function away(){
+      return !!Side.current() || Menu.isOpen() || document.body.classList.contains("dock-open") ||
+        $("#sheet").classList.contains("open") || $("#pop").classList.contains("open");
+    }
     /* ---- a day's reading speed, kept as it is earned: only while both the words and the time
        are still growing, and only once the day holds enough reading to mean anything ---- */
     var paceDay = "", paceWords = 0, paceMs = 0;
@@ -8814,7 +8835,7 @@
     }
     function tick(){
       var now = Date.now();
-      if (docOpen() && document.visibilityState === "visible" && (busy() || now - lastActive <= IDLE)){
+      if (docOpen() && document.visibilityState === "visible" && (busy() || (now - lastActive <= IDLE && !away()))){
         var b = noteDoc();
         day(todayKey()).ms += TICK;
         if (b){ b.ms += TICK; noteFinished(b); }
@@ -9079,6 +9100,11 @@
             : a.dataset.st ? '[data-st="' + a.dataset.st + '"]'
             : a.dataset.yg ? '[data-yg="' + a.dataset.yg + '"][data-d="' + a.dataset.d + '"]' : null;
       }
+      /* the 15-second tick most often changes nothing on show: then nothing is redrawn, and a screen
+         reader or a finger on the list is left alone */
+      var nb = document.createElement("div"), nf = document.createElement("div");
+      renderPanel(nb, nf);
+      if (nb.innerHTML === body.innerHTML && nf.innerHTML === Side.foot.innerHTML) return;
       Side.refresh("stats", renderPanel);
       body.scrollTop = top;
       var again = sel && (body.querySelector(sel) || Side.foot.querySelector(sel));
@@ -9795,8 +9821,8 @@
       return '<div class="jr-ed" id="jrEd-' + id + '">' +
         '<div class="rowline"><span class="jr-l" id="jrSL-' + id + '">' + _t("Stars") + '</span><div class="jr-pick" role="radiogroup" aria-labelledby="jrSL-' + id + '">' +
           pickHtml(e.stars, ' data-jr="star"' + d) + '</div></div>' +
-        '<div class="rowline"><label for="jrN-' + id + '">' + _t("Note") + '</label><input type="text" class="jr-in" id="jrN-' + id + '" data-jr="note"' + d +
-          ' maxlength="' + NOTE_MAX + '" placeholder="' + _t("A few words…") + '" autocomplete="off" value="' + esc(e.note) + '"></div>' +
+        '<div class="rowline"><label for="jrN-' + id + '">' + _t("Note") + '</label><textarea class="jr-in" rows="2" id="jrN-' + id + '" data-jr="note"' + d +
+          ' maxlength="' + NOTE_MAX + '" placeholder="' + _t("A few words…") + '" autocomplete="off">' + esc(e.note) + '</textarea></div>' +
         '<div class="rowline"><label for="jrD-' + id + '">' + _t("Finished on") + '</label><input type="date" class="sel" id="jrD-' + id + '" data-jr="date"' + d +
           ' max="' + today() + '" value="' + e.finished + '" data-was="' + e.finished + '"></div>' +
         '<div class="jr-acts">' + (bookRec(e.book) ? '<button type="button" class="chip" data-jr="open"' + d + '>' + ICONS.books + '<span>' + _t("Open book") + '</span></button>' : '') +
@@ -9864,16 +9890,24 @@
       if (v !== e.note){ update(e, { note: v }); patchRow(e); }
     }
     function remove(e){
-      /* a mistap would lose the stars and the note for good: asked first, as Clear journal is */
-      if (!confirm(_t("Delete “{title}” from your reading journal? This can’t be undone.", { title: e.title }))) return;
+      /* gone at once, with Undo in the toast for a mistap: the stars, the note and the date come back as they were */
       var rows = Array.prototype.slice.call(Side.body.querySelectorAll(".jr-row")), i = -1;
       rows.forEach(function(r, k){ if (r.dataset.id === e.id) i = k; });
-      var next = rows[i + 1] || rows[i - 1];
+      var next = rows[i + 1] || rows[i - 1], links = [];
       list = list.filter(function(x){ return x !== e; });
       if (expanded === e.id) expanded = null;
-      Object.keys(seen).forEach(function(id){ if (seen[id].entry === e.id){ seen[id].entry = null; saveSeen(); } });
+      Object.keys(seen).forEach(function(id){ if (seen[id].entry === e.id){ seen[id].entry = null; links.push(id); } });
+      if (links.length) saveSeen();
       Library.tx("journal", "readwrite", function(st){ st.delete(e.id); }).catch(function(){});
-      Marks.toast(_t("Removed from your reading journal"));
+      Marks.toast(_t("Removed from your reading journal"), { ms: 6000, undo: function(){
+        if (byId(e.id)) return;
+        list.push(e); sort(); put(e);
+        links.forEach(function(id){ if (seen[id] && !seen[id].entry) seen[id].entry = e.id; });
+        if (links.length) saveSeen();
+        refreshPanel('[data-jr="row"][data-id="' + cssEsc(e.id) + '"]');
+        try { Library.render(); } catch(_){}
+        try { Stats.refresh(); } catch(_){}
+      } });
       refreshPanel(next ? '[data-jr="row"][data-id="' + cssEsc(next.dataset.id) + '"]' : null);
       if (!list.length) $("#sideClose").focus({ preventScroll: true });
       try { Library.render(); } catch(_){}
