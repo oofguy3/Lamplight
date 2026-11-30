@@ -6193,6 +6193,18 @@
 
     /* ---- sentence units ---- */
     var SENT = /[^.!?…]+[.!?…]*["”’)»]?\s*/g;
+    /* a full stop that ends no sentence, where SENT cuts: a title or an initial before a name ("Mr. Smith", "J. R. R.
+       Tolkien", "dhr. Jansen"), a decimal point ("3.5"), and a stop or an ellipsis that goes on in lower case ("Wait...
+       what?", "e.g. this", "etc. and"). Read aloud would stop there, and the natural voices pause after a sentence */
+    var TITLE_DOT = /(?:^|[^A-Za-zÀ-ɏ])(?:Mr|Mrs|Ms|Mx|Dr|St|Prof|Capt|Lt|Sgt|Col|Gen|Rev|Mt|Fr|Sr|Jr|Dhr|Mevr|Mw|Drs|Ir|Ing|dhr|mevr|mw|drs|ir|ing|[A-Z])\.$/;
+    function runsOn(t, next){
+      var tt = t.replace(/\s+$/, ""), n = next.replace(/^\s+/, "");
+      if (!n) return false;
+      if (/[.…]$/.test(tt) && /^[a-zà-ÿ]/.test(n)) return true;
+      if (!/\.$/.test(tt)) return false;
+      if (/\d\.$/.test(tt) && /^\d/.test(n) && !/\s$/.test(t)) return true;
+      return TITLE_DOT.test(tt) && /^[A-ZÀ-Þ]/.test(n);
+    }
     /* „ opens Dutch quotes („Kom je?”) and German ones („Kommst du?“): either mark closes it */
     var CLOSER = { "“": "”", "«": "»", "\"": "\"", "‘": "’", "„": "”“" };
     function splitLong(text, base, out, meta){
@@ -6348,7 +6360,10 @@
         SENT.lastIndex = 0;
         var sm;
         while ((sm = SENT.exec(seg))){
-          var t = sm[0], ss = sm.index + (t.length - t.replace(/^\s+/, "").length), se = sm.index + t.replace(/\s+$/, "").length;
+          var t = sm[0];
+          /* the sentence runs on through a stop that ends none (runsOn) */
+          for (var more; t.length && SENT.lastIndex < seg.length && runsOn(t, seg.slice(SENT.lastIndex, SENT.lastIndex + 2)) && (more = SENT.exec(seg)); ) t = seg.slice(sm.index, more.index + more[0].length);
+          var ss = sm.index + (t.length - t.replace(/^\s+/, "").length), se = sm.index + t.replace(/\s+$/, "").length;
           if (!t.length) SENT.lastIndex++;
           if (se <= ss) continue;
           var pieces = [], pos = ss;

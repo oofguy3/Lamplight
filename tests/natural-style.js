@@ -74,6 +74,12 @@ const { serve, browser, newPage, makeReport } = require("./lib");
     await page.waitForFunction(() => !!window.llAudiobook, null, { timeout: 30000 });
     const off = await plan("piper"), oc = find(off, /^Giraffy,$/), os = find(off, /^Something in the Safe Place kitchen/);
     R.check("Expression Off: the voice's pace and a plain liveliness, the pauses still follow the text", oc && oc.style.speed === 1 && oc.style.noise === 0.5 && oc.style.noiseW === 0.333 && oc.style.pause === 0.18 && os.style.pause === 0.67, JSON.stringify(oc && oc.style));
+    /* the sentences read aloud: a stop that ends none runs on (titles and initials, decimals, a stop in lower case) */
+    const sents = await page.evaluate(() => ["Mr. Smith paused. Then he left.", "It cost 3.5 dollars at St. Mary's. Fine.", "\"Wait... what?\" she said.",
+      "J. R. R. Tolkien wrote it. It was long.", "Apples, pears, etc. and more. Done!", "Ik zag dhr. Jansen gisteren. Hij was moe."].map((t) => window.llSpeak.plan(t).map((u) => u.text)));
+    R.check("read aloud cuts at the sentence ends only: not after Mr., St., J., dhr., a decimal point or a stop going on in lower case",
+      JSON.stringify(sents) === JSON.stringify([["Mr. Smith paused.", "Then he left."], ["It cost 3.5 dollars at St. Mary's.", "Fine."], ["Wait... what?", "she said."],
+        ["J. R. R. Tolkien wrote it.", "It was long."], ["Apples, pears, etc. and more.", "Done!"], ["Ik zag dhr. Jansen gisteren.", "Hij was moe."]]), JSON.stringify(sents));
     R.check("no page errors", !(page._errors || []).length, (page._errors || []).join(" | "));
     await ctx.close();
   });
