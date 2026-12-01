@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lamplight's "Open with" helper. Android lists only native apps under "Open with" (Chrome gives an
+     installed web app the share sheet, never "Open with"), so this small app stands there in its name:
+     it has no screen and no icon in the app drawer, copies the file it is given, and hands the copy to
+     the installed Lamplight web app through the web app's own share target. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.oofguy3.lamplight.openwith">
+
+    <!-- to find the installed Lamplight web app among the apps that take a shared file -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false">
+
+        <activity
+            android:name=".OpenWith"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="text/html" />
+            </intent-filter>
+        </activity>
+
+        <!-- the copies, readable by the app they are handed to and by nothing else -->
+        <provider
+            android:name=".Files"
+            android:authorities="io.github.oofguy3.lamplight.openwith.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

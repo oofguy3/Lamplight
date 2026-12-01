@@ -1055,8 +1055,11 @@
   function clean(word){
     return String(word || "").toLowerCase().replace(/’/g, "'").replace(/^[^a-z]+|[^a-z']+$/g, "");
   }
+  /* these words themselves only, their own derivations still split: "deliberate" is not de + liberate, but
+     "deliberately" is deliberate + ly; "afterwards" is not after + a hospital ward */
+  var WHOLE = set("deliberate deliberation afterward afterwards beneath beside besides beyond");
   function noSplit(w){
-    if (NOSPLIT[w]) return true;
+    if (NOSPLIT[w] || WHOLE[w]) return true;
     var m = w.match(/^(.+?)(ies|es|s|ed|d|ing|ly|ers|er|est)$/);
     return !!(m && (NOSPLIT[m[1]] || NOSPLIT[m[1] + "e"] || (m[2] === "ies" && NOSPLIT[m[1] + "y"])));
   }

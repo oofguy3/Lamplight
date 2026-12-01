@@ -451,7 +451,12 @@
     function code(c){ return MM_CODES[c] || c; }
     function one(text, src, t){
       var u = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=" + encodeURIComponent(code(src) + "|" + code(t));
-      return fetch(u).then(function(r){ if (!r.ok) throw new Error(_t("MyMemory replied {status}", { status: r.status })); return r.json(); }).then(function(j){
+      return fetch(u).then(function(r){
+        if (r.status === 429) throw new Error(_t("the free daily limit is used up — try again tomorrow"));
+        if (!r.ok) throw new Error(_t("MyMemory replied {status}", { status: r.status }));
+        return r.json();
+      }).then(function(j){
+        if (j && String(j.responseStatus) === "429") throw new Error(_t("the free daily limit is used up — try again tomorrow"));
         if (!j || String(j.responseStatus) !== "200" || !j.responseData || typeof j.responseData.translatedText !== "string") throw new Error((j && j.responseDetails) || _t("no translation"));
         return j.responseData.translatedText;
       });
@@ -477,7 +482,7 @@
         return pieces(items[k]).reduce(function(p, part){
           return p.then(function(acc){ return one(part, src, t).then(function(x){ return acc.concat([x]); }); });
         }, Promise.resolve([]))
-          .then(function(outs){ hooks.onItem(k, outs.join(" ")); }, function(err){ if (!online()) throw err; hooks.onItem(k, null); })
+          .then(function(outs){ hooks.onItem(k, outs.join(" ")); }, function(err){ if (!online()) throw err; hooks.onItem(k, null, err); })
           .then(next);
       })();
     }
@@ -671,11 +676,12 @@
       return pick("short", src, t).then(function(p){
         if (!live()) return;
         if (!p){ note(noEngineNote(src, t)); return; }
-        var result = null;
-        var hooks = { live: live, prio: 0, onItem: function(k, out){ result = out; } };
+        var result = null, why = null;
+        var hooks = { live: live, prio: 0, onItem: function(k, out, err){ result = out; why = err || null; } };
         return p.engine.translate([text], src, t, hooks).then(function(){
           if (!live()) return;
-          if (typeof result !== "string" || !result.trim()) throw new Error(_t("no translation"));
+          /* the engine's own reason when it gave one (a daily limit reached), not a bare "no translation" */
+          if (typeof result !== "string" || !result.trim()) throw (why || new Error(_t("no translation")));
           memo[key] = { text: result, engine: p.engine.id };
           Cache.putSentence({ key: "s|" + key, text: result, engine: p.engine.id });
           render(result, p.engine.id, t);
@@ -687,11 +693,14 @@
         el.innerHTML = '<div class="note">' + esc(_t("Couldn’t translate ({error}).", { error: (err && err.message) || _t("no connection") })) + '</div>';
         var b = document.createElement("div"); b.className = "acts";
         b.innerHTML = '<button type="button" class="act tr-go">' + esc(_t("Try again")) + '</button>';
-        b.querySelector(".tr-go").addEventListener("click", function(){ el.innerHTML = '<div class="tr-wait">' + esc(_t("translating…")) + '</div>'; run(src, t, key, 0).then(function(){ offer(src, t); }); });
+        b.querySelector(".tr-go").addEventListener("click", function(){ el.innerHTML = '<div class="tr-wait">' + esc(_t("translating…")) + '</div>'; run(src, t, key, 0).then(function(ok){ if (ok !== false) offer(src, t); }); });
         el.appendChild(b);
+        return false;
       });
     }
-    function offer(src, t){ if (live()) offerPack(el, src, t); }
+    /* the pack's offer follows a translation that worked: after a failure it would push the meaning out of a
+       phone's card, and offline its Download could not work */
+    function offer(src, t){ if (live() && online()) offerPack(el, src, t); }
     box.hidden = true;
     resolveFrom(text).then(function(src){
       if (!live()) return;
@@ -704,7 +713,7 @@
       return Cache.get("s|" + key).then(function(rec){
         if (!live()) return;
         if (rec && typeof rec.text === "string"){ memo[key] = { text: rec.text, engine: rec.engine }; render(rec.text, rec.engine, t); offer(src, t); return; }
-        return run(src, t, key, 0).then(function(){ offer(src, t); });
+        return run(src, t, key, 0).then(function(ok){ if (ok !== false) offer(src, t); });
       });
     }).catch(function(err){ if (live()) note(_t("Couldn’t translate ({error}).", { error: (err && err.message) || _t("no connection") })); });
   }

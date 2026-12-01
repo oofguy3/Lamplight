@@ -603,6 +603,7 @@
   /* the note sits under the slider, so the value stays in the column with the others */
   #weightNote{flex:0 0 calc(100% - 100px); min-width:0; margin-left:100px; margin-top:-4px;}
   #weightNote[hidden]{display:none;}
+  #openWithRow[hidden], #openWithHint[hidden]{display:none;}
   .phint{font-size:var(--fs-small); line-height:1.45; color:var(--muted); margin:-4px 0 2px;}
   #dimTimes[hidden], #qDimHint[hidden]{display:none;}
   /* touch: 48px rows and switch rows, 44px chips (a 40px segment inside a 48px track), 48px

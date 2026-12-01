@@ -1,0 +1,41 @@
+# Builds Lamplight's "Open with" helper for Android (android/) on GitHub's own Ubuntu runner, whose image
+# already carries the Android SDK, and keeps the signed APK as this run's artifact. The APK that the site
+# serves (get/lamplight-open-with.apk) is that artifact, committed: one build and one signing key, so the
+# file people install does not change under them with every deploy. Runs when the helper's source
+# changes on a branch, or by hand.
+name: Build the Android "Open with" helper
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-helper.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build and sign
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: "1.0.${{ github.run_number }}"
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms"
+          sh android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamplight-open-with
+          path: android/build/lamplight-open-with.apk
+          if-no-files-found: error
+          retention-days: 14

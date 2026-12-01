@@ -2621,8 +2621,21 @@
      makes an older, still-loading one give up instead of overwriting the screen */
   var openGen = 0;
   function abandonOpen(){ openGen++; state.opening = false; }
+  /* a file whose name carries no extension we know (a Google Doc sent from Drive arrives as "Dead Air"
+     with the type application/pdf) is named after its type, since the extension picks the reader */
+  var TYPE_EXT = { "application/pdf": "pdf", "application/epub+zip": "epub", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+                   "text/markdown": "md", "text/x-markdown": "md", "text/html": "html", "text/plain": "txt", "application/msword": "doc",
+                   "application/rtf": "rtf", "text/rtf": "rtf", "application/vnd.oasis.opendocument.text": "odt" };
+  var KNOWN_EXT = /\.(pdf|epub|docx|txt|text|md|markdown|html?|doc|rtf|odt|pages)$/i;
+  function withExt(file){
+    var name = String(file.name || ""), t = String(file.type || "").split(";")[0].trim().toLowerCase(), ext = TYPE_EXT[t];
+    if (!ext || KNOWN_EXT.test(name)) return file;
+    try { return new File([file], (name || _t("Untitled")) + "." + ext, { type: file.type, lastModified: file.lastModified }); }
+    catch(_){ return file; }
+  }
   function openFile(file, opts){
     if (!file) return;
+    file = withExt(file);
     opts = opts || {};
     try { document.dispatchEvent(new CustomEvent("ll:fileopened")); } catch(_){}
     var ext = (file.name.split(".").pop() || "").toLowerCase();
@@ -11702,7 +11715,7 @@
 
   /* open one or many files: the first shows, the rest become tabs */
   function openFiles(files){
-    var list = Array.prototype.slice.call(files || []).filter(Boolean);
+    var list = Array.prototype.slice.call(files || []).filter(Boolean).map(withExt);
     if (!list.length) return;
     openFile(list[0]);
     if (list.length > 1){
@@ -12198,6 +12211,10 @@
   /* ---- the sheet's section strip: built once every group exists (the dictionary and translation
      groups are added by their module at load), sticky at the top of the sheet. A button jumps to
      its group; the button for the group under the strip is marked while the sheet scrolls ---- */
+  /* Android's "Open with" lists apps of its own only: the helper that stands there for Lamplight is offered
+     on Android, and nowhere else */
+  if (/Android/i.test(navigator.userAgent || "")){ $("#openWithRow").hidden = false; $("#openWithHint").hidden = false; }
+
   var SheetTabs = (function(){
     var sheet = $("#sheet"), strip = null, groups = [], lock = 0, lockTo = null, lastDist = null, raf = null;
     /* the reader's own scroll of the sheet ends any hold a section button put on the marking */
@@ -13244,7 +13261,7 @@
       "  background:transparent; color:var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer;",
       "}",
       "#dictCard .x svg{width:22px; height:22px;}",
-      "#dictCard .x:hover{background:var(--accent-soft);}",
+      "@media (hover:hover){ #dictCard .x:hover{background:var(--accent-soft);} }",
       /* a phone's card opens small; this makes it tall, and small again (the arrow turns over) */
       "#dictCard .grow{",
       "  display:none; flex:none; width:44px; height:48px; margin-right:-10px; border:0; border-radius:50%;",
@@ -13252,7 +13269,7 @@
       "}",
       "#dictCard .grow svg{width:22px; height:22px; transition:transform var(--t-fade) ease;}",
       "#dictCard.tall .grow svg{transform:rotate(180deg);}",
-      "#dictCard .grow:hover{background:var(--accent-soft);}",
+      "@media (hover:hover){ #dictCard .grow:hover{background:var(--accent-soft);} }",
       /* the sentence itself, cut at three lines with a way to see it all */
       "#dictCard .quote{",
       "  flex:none; margin:10px 16px 0; padding:10px 14px; font-family:var(--reader-font); font-size:1rem; line-height:1.55;",
@@ -13264,7 +13281,7 @@
       "  flex:none; align-self:flex-end; min-height:40px; margin:0 8px 0; padding:0 10px; border:0; border-radius:var(--r-pill);",
       "  background:transparent; color:var(--accent); font:inherit; font-size:var(--fs-small); font-weight:600; cursor:pointer;",
       "}",
-      "#dictCard .more:hover{background:var(--accent-soft);}",
+      "@media (hover:hover){ #dictCard .more:hover{background:var(--accent-soft);} }",
       /* the tab strip: equal tabs, the chosen one underlined in the accent and in the text's weight */
       "#dictCard .tabs{flex:none; display:flex; gap:2px; margin:10px 0 0; padding:0 8px; border-bottom:1px solid var(--line);}",
       "#dictCard [role=tab]{",
@@ -13275,13 +13292,14 @@
       "}",
       "#dictCard [role=tab] svg{flex:none; width:18px; height:18px; stroke-width:2;}",
       "#dictCard [role=tab]:focus-visible{outline-offset:-3px;}",
-      "#dictCard [role=tab]:hover{background:var(--accent-soft); color:var(--ink);}",
+      /* hover tints only where there is a hover: a finger's tap left them on, so a tab chosen by touch looked unlike one chosen by key */
+      "@media (hover:hover){ #dictCard [role=tab]:hover{background:var(--accent-soft); color:var(--ink);} }",
       "#dictCard [role=tab][aria-selected=true]{color:var(--ink);}",
       "#dictCard [role=tab][aria-selected=true]::after{",
       "  content:\"\"; position:absolute; left:8px; right:8px; bottom:-1px; height:3px; border-radius:3px 3px 0 0; background:var(--accent);",
       "}",
       "#dictCard [role=tab][aria-disabled=true]{opacity:.42; cursor:default;}",
-      "#dictCard [role=tab][aria-disabled=true]:hover{background:transparent; color:var(--muted);}",
+      "@media (hover:hover){ #dictCard [role=tab][aria-disabled=true]:hover{background:transparent; color:var(--muted);} }",
       "#dictCard .bdg{",
       "  font-size:var(--fs-eyebrow); line-height:1; padding:4px 7px; border-radius:999px; font-variant-numeric:tabular-nums;",
       "  background:var(--accent-soft); color:var(--ink);",
@@ -13331,7 +13349,7 @@
       "#dictCard .part + .part{margin-left:18px;}",
       "#dictCard .part + .part::before{content:\"+\"; position:absolute; left:-15px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:0.9375rem;}",
       "#dictCard button.part{cursor:pointer; border-color:color-mix(in srgb, var(--accent) 45%, var(--line));}",
-      "#dictCard button.part:hover{background:var(--accent-soft);}",
+      "@media (hover:hover){ #dictCard button.part:hover{background:var(--accent-soft);} }",
       "#dictCard .part .pt{font-family:var(--title-font); font-size:var(--fs-subtitle); line-height:1.2; font-weight:600;}",
       "#dictCard .part .pk{font-size:var(--fs-small); line-height:1.3; color:var(--accent); margin-top:2px;}",
       "#dictCard .part .pm{font-size:var(--fs-small); line-height:1.35; margin-top:2px;}",
@@ -13347,7 +13365,7 @@
       "#dictCard .ex-s mark{background:var(--lamp-soft); color:inherit; font-weight:600; border-radius:3px; padding:0 2px;}",
       "#dictCard .ex-tr{color:var(--muted); font-size:var(--fs-small); line-height:1.45; margin-top:2px;}",
       "#dictCard .ex-src{display:inline-block; color:var(--muted); font-size:0.75rem; line-height:1.3; margin-top:3px; text-decoration:underline; text-decoration-color:var(--hair); text-underline-offset:2px;}",
-      "#dictCard .ex-src:hover{color:var(--ink);}",
+      "@media (hover:hover){ #dictCard .ex-src:hover{color:var(--ink);} }",
       "#dictCard .ex-more{margin:10px 0 2px; padding:0 4px; min-height:36px; border:0; background:none; color:var(--accent); font:inherit; font-size:var(--fs-small); font-weight:600; cursor:pointer;}",
       "#dictCard .ex-more[hidden]{display:none;}",
       "#dictCard .ex-wait{display:grid; gap:8px; padding:2px 0 4px;}",
@@ -13376,10 +13394,10 @@
       "#dictCard .tr-offer progress{display:block; width:100%; height:6px; margin:6px 0 0; accent-color:var(--accent);}",
       /* simpler: how plain to make it, then the plainer text with each change dotted in the
          accent colour and a tap-to-show note */
-      "#dictCard .lvl{margin:0 0 12px;}",
+      "#dictCard .lvl{margin:14px 0 4px;}",
       "#dictCard .lvl .sec{margin-top:0;}",
       /* four longish labels: the pill wraps onto a second row rather than scrolling out of sight */
-      "#dictCard .lvl .seg{max-width:100%; flex-wrap:wrap; overflow:visible; row-gap:4px;}",
+      "#dictCard .lvl .seg{max-width:100%; flex-wrap:wrap; overflow:visible; row-gap:4px; border-radius:var(--r-lg);}",
       "#dictCard .simple{font-family:var(--reader-font); font-size:1rem; line-height:1.55; padding:0 0 2px;}",
       "#dictCard .chg{",
       "  display:inline; font:inherit; color:inherit; background:transparent; border:0; padding:0; margin:0;",
@@ -13431,7 +13449,7 @@
       "  color:var(--ink); font-family:inherit; font-size:var(--fs-small); line-height:1.5; cursor:pointer;",
       "  transition:background-color var(--t-fade), border-color var(--t-fade);",
       "}",
-      "#dictCard .figrow:hover{background:var(--accent-soft);}",
+      "@media (hover:hover){ #dictCard .figrow:hover{background:var(--accent-soft);} }",
       "#dictCard .figrow[aria-pressed=true]{background:var(--accent-soft); border:var(--bw-sel) solid var(--accent);}",
       "#dictCard .figrow .ftext{font-family:var(--reader-font);}",
       "#dictCard .figrow .fnote{color:var(--muted);}",
@@ -14036,12 +14054,18 @@
       var token = ++partsToken, my = cur.gen;
       var words = [term.toLowerCase().replace(/[’]/g, "'")];
       if (res && res.word && words.indexOf(res.word) < 0) words.push(res.word);
-      need(["morph"]).then(function(){
+      var common = false;
+      need(["morph", "explain"]).then(function(){
+        /* the 3 000 most common words are known as wholes, and their spelling often looks like parts they are
+           not made of (re + ally, be + hind, in + side): no Parts for them */
+        var ex = window.llExplain;
+        common = !!(ex && ex.rank) && words.some(function(w){ return ex.rank(w) <= 3000; });
+        if (common) return null;
         var cands = [];
         words.forEach(function(w){ cands = cands.concat(window.llMorph.candidates(w)); });
         return withWords(cands.concat(cands.map(function(c){ return IRREG[c]; })));
       }).then(function(){
-        if (token !== partsToken || !cur || cur.gen !== my || !card.classList.contains("open")) return;
+        if (common || token !== partsToken || !cur || cur.gen !== my || !card.classList.contains("open")) return;
         var r = null;
         for (var i = 0; i < words.length && !r; i++) r = window.llMorph.analyse(words[i], partLookup);
         if (!r) return;
@@ -14057,7 +14081,8 @@
           else h += '<span class="part"' + (p.origin ? ' title="' + esc(_t(p.origin)) + '"' : '') + '>' + tile + '</span>';
         });
         h += '</div>';
-        if (r.gloss) h += '<div class="gloss">' + tH("so: {gloss}", { gloss: enH(r.gloss) }) + '</div>';
+        /* a gloss that only strings the parts' meanings together ("again + a friendly nation") explains nothing */
+        if (r.gloss && r.gloss.indexOf(" + ") < 0) h += '<div class="gloss">' + tH("so: {gloss}", { gloss: enH(r.gloss) }) + '</div>';
         if (r.confidence < 0.5) h += '<div class="note">' + esc(_t("A guess from the spelling.")) + '</div>';
         var box = document.createElement("div");
         box.className = "wordparts";
@@ -14378,9 +14403,8 @@
         });
         h += '</div>';
       }
-      if (r.plain && r.plain.replace(/\W/g, "").toLowerCase() !== sentence.replace(/\W/g, "").toLowerCase()){
-        h += '<div class="sec">' + esc(_t("In plainer words")) + '</div><div class="plain" lang="en">' + esc(r.plain) + '</div>';
-      }
+      /* no "In plainer words" here: its word-for-word swaps ("he shouted" → "he abused") read worse than the
+         sentence and contradicted the Simpler tab beside it, which rewrites with care */
       return h;
     }
     function renderKeywords(r){
@@ -14444,7 +14468,8 @@
         dialogLabel: _t("Sentence"), tabsLabel: _t("Sentence"), quote: text, tabs: ["explain", "simpler"], active: tab === "simpler" ? "simpler" : "explain",
         span: sp, foot: foot, tr: "sentence",
         panels: { explain: '<div id="dictExpl"></div>',
-                  simpler: '<div class="lvl" id="simpLevel"></div><div id="simpBody"></div>' },
+                  /* the plainer text first, where a small card shows it; how plain under it */
+                  simpler: '<div id="simpBody"></div><div class="lvl" id="simpLevel"></div>' },
         lazy: { explain: function(){ runExplain(text); }, simpler: function(){ runSimplify(text); } } });
       openCard();
       runTranslate(text);
