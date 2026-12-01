@@ -19,7 +19,9 @@ if [ -z "$BT" ]; then
 fi
 PLAT=${PLATFORM:-}
 if [ -z "$PLAT" ]; then
+  # a released platform first (android-36, android-36.1), a preview (android-37.2-beta3) only if there is none
   for v in $(ls "$ANDROID_HOME/platforms" | sort -V); do if [ -f "$ANDROID_HOME/platforms/$v/android.jar" ]; then PLAT=$v; fi; done
+  for v in $(ls "$ANDROID_HOME/platforms" | grep -E '^android-[0-9]+(\.[0-9]+)?$' | sort -V); do if [ -f "$ANDROID_HOME/platforms/$v/android.jar" ]; then PLAT=$v; fi; done
 fi
 [ -n "$BT" ] && [ -n "$PLAT" ] || { echo "no usable build-tools or platform under $ANDROID_HOME" >&2; exit 1; }
 TOOLS="$ANDROID_HOME/build-tools/$BT"
