@@ -254,6 +254,10 @@
     "Until ten minutes pass without a touch: if you fall asleep reading, the screen goes off on its own. The device voice and auto-scroll keep it on; the natural and ElevenLabs voices read on with the screen off.": "Tot er tien minuten niets is aangeraakt: val je in slaap tijdens het lezen, dan gaat het scherm vanzelf uit. De apparaatstem en automatisch scrollen houden het aan; de natuurlijke stemmen en ElevenLabs lezen door met het scherm uit.",
     "The page moved after you stopped reading.": "De pagina is verschoven nadat je stopte met lezen.",
     "Go back": "Terug",
+    "Open with": "Openen met",
+    "Get the Android helper": "Android-hulpje downloaden",
+    "Puts Lamplight in Android’s “Open with” list, so a file from Drive or Files opens straight here. It is a tiny app with no screen of its own; Android asks you to allow the install.": "Zet Lamplight in de lijst ‘Openen met’ van Android, zodat een bestand uit Drive of Bestanden meteen hier opent. Het is een heel klein appje zonder eigen scherm; Android vraagt of je de installatie toestaat.",
+    "the free daily limit is used up — try again tomorrow": "de gratis daglimiet is op — probeer het morgen weer",
     "Search took you to a match.": "Zoeken bracht je naar een vondst.",
     "Pure black on white with nothing moving, for e-paper screens. The Pages flow stays on while it is — tap the left third to go back a page, anywhere else to go on — and highlights are drawn as lines.":
       "Puur zwart op wit, zonder beweging, voor e-paperschermen. Zolang dit aanstaat, blijft de paginaweergave aan — tik op het linkerderde van het scherm om terug te bladeren en ergens anders om verder te bladeren — en markeringen worden als lijnen getekend.",

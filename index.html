@@ -192,6 +192,12 @@
         </div>
       </div>
       <div class="hint" id="uiLangHint" data-i18n>Automatic follows your device’s language. Lamplight restarts in the new language and keeps your place.</div>
+      <!-- Android lists only apps of its own under "Open with": a small helper app (android/) stands there for
+           Lamplight and hands the file over to it. Offered on Android only (app.js) -->
+      <div class="rowline" id="openWithRow" hidden><label id="openWithL" data-i18n>Open with</label>
+        <a class="chip" id="openWithGet" href="get/lamplight-open-with.apk" download="lamplight-open-with.apk" aria-describedby="openWithHint" data-i18n>Get the Android helper</a>
+      </div>
+      <div class="hint" id="openWithHint" hidden data-i18n>Puts Lamplight in Android’s “Open with” list, so a file from Drive or Files opens straight here. It is a tiny app with no screen of its own; Android asks you to allow the install.</div>
     </div>
 
     <div class="group" id="themeGroup">
