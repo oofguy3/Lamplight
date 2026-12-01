@@ -11,6 +11,7 @@ on:
     branches-ignore: [main]
     paths:
       - "android/**"
+      - "!android/README.md"
       - ".github/workflows/android-helper.yml"
 
 permissions:
