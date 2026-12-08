@@ -30,7 +30,7 @@ const PNG = path.join(DIR, "Zizzy reference.png");
 fs.writeFileSync(PNG, png(600, 400));
 
 (async () => {
-  const { server, url } = await serve();
+  const { server, url } = await serve(0, { overrides: { "/web-picture.png": () => fs.readFileSync(PNG), "/web-picture-2.png": () => fs.readFileSync(PNG) } });
   const b = await browser();
   const R = makeReport();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -122,6 +122,75 @@ fs.writeFileSync(PNG, png(600, 400));
     R.check("a tap on a picture in a DOCX opens the viewer (and no dictionary card)", st.on && !st.card, JSON.stringify(st));
     await page.keyboard.press("Escape"); await page.waitForTimeout(200);
   } else console.log("  (python-docx missing: the DOCX check is skipped)");
+
+  /* ---------- pictures inside other files: shown, or a note in their place that leaves the text as it was ---------- */
+  const pngB64 = fs.readFileSync(PNG).toString("base64");
+  const notes = () => page.evaluate(() => Array.from(document.querySelectorAll("#doc .ll-nopic")).map((x) => x.getAttribute("data-label")));
+  const shownImgs = () => page.evaluate(() => Array.from(document.querySelectorAll("#doc img")).filter((i) => i.complete && i.naturalWidth > 0).length);
+  const waitDoc = (re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("doc").textContent), re.source, { timeout: 20000 });
+
+  /* Markdown: a picture in a folder beside the file can't come: a note, no broken picture, no text added */
+  const MD = path.join(DIR, "notes.md");
+  fs.writeFileSync(MD, "# Markdown pictures\n\nFrom a folder:\n\n![the map](images/map.png)\n\nEmbedded:\n\n![inline](data:image/png;base64," + pngB64 + ")\n\nThe end.\n");
+  await page.setInputFiles("#fileInput", MD);
+  await waitDoc(/Markdown pictures/); await page.waitForTimeout(800);
+  let n = await notes(), text = await page.evaluate(() => document.getElementById("doc").textContent.replace(/\s+/g, " ").trim());
+  R.check("Markdown: a picture from a folder beside the file becomes a note, the embedded one shows", n.length === 1 && /isn’t inside this file — the map/.test(n[0]) && (await shownImgs()) === 1, JSON.stringify(n));
+  R.check("…and the note adds no words to the text", text === "Markdown pictures From a folder: Embedded: The end.", text);
+
+  /* a web page: its web pictures stay (they used to be dropped for their alt text); offline they wait with a note
+     and come back with the connection */
+  const WEB = url + "web-picture.png";
+  const HTML = path.join(DIR, "page.html");
+  fs.writeFileSync(HTML, '<html><head><title>Web pictures</title></head><body><h1>Web pictures</h1><p>From the web:</p><p><img src="' + WEB + '" alt="the coast"></p><p>The end.</p></body></html>');
+  await page.setInputFiles("#fileInput", HTML);
+  await waitDoc(/Web pictures/); await page.waitForTimeout(1200);
+  st = await page.evaluate(() => { const i = document.querySelector("#doc img"); return { img: !!i, ref: i && i.getAttribute("referrerpolicy"), shown: !!(i && i.complete && i.naturalWidth > 0), text: document.getElementById("doc").textContent.replace(/\s+/g, " ").trim() }; });
+  R.check("a web page keeps its web pictures, asked for without a referrer, and shows them", st.img && st.ref === "no-referrer" && st.shown && !/\[the coast\]/.test(st.text), JSON.stringify(st));
+  /* a picture the browser has not fetched before (the first is in its cache now, and would show offline too) */
+  const HTML2 = path.join(DIR, "page2.html");
+  fs.writeFileSync(HTML2, fs.readFileSync(HTML, "utf8").replace("web-picture.png", "web-picture-2.png"));
+  await ctx.setOffline(true);
+  await page.setInputFiles("#fileInput", HTML2);
+  await waitDoc(/Web pictures/); await page.waitForTimeout(1200);
+  n = await notes();
+  R.check("offline, a web picture waits with a note", n.length === 1 && /shows when you’re online — the coast/.test(n[0]), JSON.stringify(n));
+  await ctx.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForTimeout(1200);
+  R.check("…and shows once the connection is back", (await notes()).length === 0 && (await shownImgs()) === 1, JSON.stringify(await notes()));
+
+  /* an EPUB picture with a srcset of the book's own paths: shown from its src (the srcset used to break it) */
+  const JSZip = require("../vendor/jszip.min.js");
+  const ep = new JSZip();
+  ep.file("mimetype", "application/epub+zip", { compression: "STORE" });
+  ep.file("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+  ep.file("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Picture Book</dc:title><dc:identifier id="id">pb</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="Text/c1.xhtml" media-type="application/xhtml+xml"/><item id="i1" href="Images/map.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>');
+  ep.file("OEBPS/Text/c1.xhtml", '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Picture Book</h1><p><img src="../Images/map.png" srcset="../Images/map.png 1x, ../Images/map.png 2x" alt="map"/></p><p>The end.</p></body></html>');
+  ep.file("OEBPS/Images/map.png", fs.readFileSync(PNG));
+  const EPUB = path.join(DIR, "picture-book.epub");
+  fs.writeFileSync(EPUB, await ep.generateAsync({ type: "nodebuffer" }));
+  await page.setInputFiles("#fileInput", EPUB);
+  await waitDoc(/Picture Book/); await page.waitForTimeout(1200);
+  st = await page.evaluate(() => { const i = document.querySelector("#doc img"); return { shown: !!(i && i.complete && i.naturalWidth > 0), srcset: i && i.getAttribute("srcset") }; });
+  R.check("an EPUB picture with a srcset of the book's own paths shows", st.shown && !st.srcset, JSON.stringify(st));
+
+  /* a DOCX picture in a format no browser draws (EMF here, TIFF alike): a note naming the format */
+  if (made){
+    const ODD = path.join(DIR, "odd.docx");
+    const doc = await JSZip.loadAsync(fs.readFileSync(DOCX));
+    const media = Object.keys(doc.files).filter((k) => /^word\/media\//.test(k))[0];
+    const rels = await doc.file("word/_rels/document.xml.rels").async("string");
+    doc.file("word/media/odd.emf", Buffer.from([1, 0, 0, 0].concat(new Array(80).fill(0))));
+    doc.file("word/_rels/document.xml.rels", rels.replace(media.replace(/^word\//, ""), "media/odd.emf"));
+    const types = await doc.file("[Content_Types].xml").async("string");
+    doc.file("[Content_Types].xml", types.indexOf('Extension="emf"') < 0 ? types.replace("</Types>", '<Default Extension="emf" ContentType="image/x-emf"/></Types>') : types);
+    fs.writeFileSync(ODD, await doc.generateAsync({ type: "nodebuffer" }));
+    await page.setInputFiles("#fileInput", ODD);
+    await waitDoc(/Character Bible/); await page.waitForTimeout(1200);
+    n = await notes();
+    R.check("a DOCX picture in EMF format gets a note naming the format, not a broken picture", n.length === 1 && /in EMF format/.test(n[0]) && (await page.$$("#doc img")).length === 0, JSON.stringify(n));
+  }
 
   R.check("no page errors", !errors.length, errors.join(" | "));
   await ctx.close(); await b.close(); server.close();
