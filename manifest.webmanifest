@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Lamplight",
   "short_name": "Lamplight",
-  "description": "A quiet offline reader for PDF, EPUB, DOCX, TXT, Markdown and HTML — with a built-in dictionary, sentence explainer, themes, page mode and custom colors.",
+  "description": "A quiet offline reader for PDF, EPUB, DOCX, TXT, Markdown and HTML — and your pictures — with a built-in dictionary, sentence explainer, themes, page mode and custom colors.",
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
@@ -52,6 +52,28 @@
         "text/html": [
           ".html",
           ".htm"
+        ],
+        "image/jpeg": [
+          ".jpg",
+          ".jpeg"
+        ],
+        "image/png": [
+          ".png"
+        ],
+        "image/gif": [
+          ".gif"
+        ],
+        "image/webp": [
+          ".webp"
+        ],
+        "image/avif": [
+          ".avif"
+        ],
+        "image/bmp": [
+          ".bmp"
+        ],
+        "image/svg+xml": [
+          ".svg"
         ]
       }
     }
@@ -80,7 +102,16 @@
             ".md",
             "text/html",
             ".html",
-            ".htm"
+            ".htm",
+            "image/*",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".gif",
+            ".webp",
+            ".avif",
+            ".bmp",
+            ".svg"
           ]
         }
       ]
