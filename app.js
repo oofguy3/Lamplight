@@ -2887,13 +2887,8 @@
       if ((el.textContent || "").length > totalText * 0.4) return;
       el.remove();
     });
-    /* images stored online or in a sidecar folder can't load offline; keep their alt text */
-    each("img", function(img){
-      var src = img.getAttribute("src") || "";
-      if (/^data:/i.test(src)) return;
-      var alt = (img.getAttribute("alt") || "").trim();
-      if (alt) img.replaceWith(dom.createTextNode("[" + alt + "]")); else img.remove();
-    });
+    /* the page's pictures stay: one from the web loads when online, one in a folder beside the page gets a
+       note in its place (fixPictures, as the page goes in) */
     /* links keep their text but no longer navigate away from the reader */
     each("a", function(a){
       var span = dom.createElement("span");
@@ -2909,10 +2904,57 @@
     each("[class],[id]", function(el){ el.removeAttribute("class"); el.removeAttribute("id"); });
     return root.innerHTML;
   }
+  /* the pictures in a document, as it goes in: one that can't come (a file in a folder beside the page, a
+     format no browser draws: TIFF, EMF, WMF) gets a quiet note in its place, whose words are drawn by CSS so
+     the text, and every offset, highlight and saved place in it, stays exactly as it was; one from the web loads
+     lazily, without telling the site where it is shown; a srcset pointing into the book itself (an EPUB's own
+     paths, never resolved) is dropped for the src it has already been given */
+  var NO_SHOW = /^data:image\/(tiff?|x-emf|emf|x-wmf|wmf|x-pict|pict|heic|heif)[;,]/i;
+  var SHOW_TYPE = { tif: "TIFF", tiff: "TIFF", "x-emf": "EMF", emf: "EMF", "x-wmf": "WMF", wmf: "WMF", "x-pict": "PICT", pict: "PICT", heic: "HEIC", heif: "HEIF" };
+  function notePic(img, why){
+    var n = document.createElement("span"), alt = (img.getAttribute("alt") || "").trim(), src = img.getAttribute("src") || "";
+    var label = alt ? why + " \u2014 " + alt : why;
+    n.className = "ll-nopic";
+    n.setAttribute("data-label", label); n.setAttribute("role", "img"); n.setAttribute("aria-label", label);
+    if (/^https?:/i.test(src)) n.setAttribute("data-src", src);
+    if (alt) n.setAttribute("data-alt", alt);
+    img.replaceWith(n);
+  }
+  function inBook(set){ return /(^|,)\s*(?!(https?:|data:|blob:))[^\s,]/i.test(set || ""); }
+  function fixPictures(root){
+    Array.prototype.slice.call(root.querySelectorAll("picture source[srcset]")).forEach(function(so){ if (inBook(so.getAttribute("srcset"))) so.remove(); });
+    Array.prototype.slice.call(root.querySelectorAll("img")).forEach(function(img){
+      var src = img.getAttribute("src") || "", m;
+      if (img.hasAttribute("srcset") && inBook(img.getAttribute("srcset"))){ img.removeAttribute("srcset"); img.removeAttribute("sizes"); }
+      if (!src){ notePic(img, _t("A picture missing from this file")); return; }
+      if ((m = NO_SHOW.exec(src))){ notePic(img, _t("A picture in {type} format, which this browser can’t show", { type: SHOW_TYPE[m[1].toLowerCase()] || m[1].toUpperCase() })); return; }
+      if (/^https?:/i.test(src)){ img.setAttribute("referrerpolicy", "no-referrer"); img.setAttribute("loading", "lazy"); img.setAttribute("decoding", "async"); return; }
+      if (!/^(data:|blob:)/i.test(src)) notePic(img, _t("A picture that isn’t inside this file"));
+    });
+  }
+  /* a picture that fails as it loads (a web picture while offline, a damaged one) gets the same note; the web
+     ones try again when the connection comes back */
+  $("#doc").addEventListener("error", function(e){
+    var img = e.target;
+    if (!img || img.tagName !== "IMG" || state.picture) return;
+    var src = img.getAttribute("src") || "";
+    notePic(img, !/^https?:/i.test(src) ? _t("A picture that couldn’t be shown")
+                 : navigator.onLine === false ? _t("A picture from the web: it shows when you’re online") : _t("A picture from the web that couldn’t be loaded"));
+  }, true);
+  window.addEventListener("online", function(){
+    Array.prototype.slice.call($("#doc").querySelectorAll(".ll-nopic[data-src]")).forEach(function(n){
+      var img = document.createElement("img");
+      img.setAttribute("referrerpolicy", "no-referrer"); img.setAttribute("loading", "lazy"); img.setAttribute("decoding", "async");
+      img.alt = n.getAttribute("data-alt") || "";
+      img.src = n.getAttribute("data-src");
+      n.replaceWith(img);
+    });
+  });
   function setDocHtml(html, opts){
     opts = opts || {};
     state.toc = opts.toc || null;
     $("#doc").innerHTML = cleanHtml(html);
+    fixPictures($("#doc"));
     if (typeof Songs !== "undefined" && Songs) Songs.scan();     /* a song at a chapter's start becomes a link (the text stays as it is) */
     Anchor.invalidate();
     show("doc");
