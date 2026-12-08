@@ -430,6 +430,8 @@
   var CUSTOM_DEFAULT = {bg:"#101418", ink:"#e7e2d6", accent:"#e0a458", autoInk:true};
 
   var state = {
+    /* the open file is a picture (a page of its own: no text, no reading time, no "Finished" card) */
+    picture:false,
     theme:"day",
     custom:Object.assign({}, CUSTOM_DEFAULT),
     /* saved custom themes {id, name, bg, ink, autoInk, accent, panel?, muted?}; "c:" + id selects one */
@@ -2356,6 +2358,7 @@
   function layoutDocPages(){
     var view = $("#docView"), doc = $("#doc");
     view.style.height = availHeight() + "px";
+    doc.style.setProperty("--pageH", availHeight() + "px");     /* a picture taller than the page fits it (app.css) */
     state.perPage = spreadOn() ? 2 : 1;
     document.body.classList.toggle("spread", state.perPage === 2);
     doc.style.columnWidth = "";
@@ -2625,8 +2628,12 @@
      with the type application/pdf) is named after its type, since the extension picks the reader */
   var TYPE_EXT = { "application/pdf": "pdf", "application/epub+zip": "epub", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
                    "text/markdown": "md", "text/x-markdown": "md", "text/html": "html", "text/plain": "txt", "application/msword": "doc",
-                   "application/rtf": "rtf", "text/rtf": "rtf", "application/vnd.oasis.opendocument.text": "odt" };
-  var KNOWN_EXT = /\.(pdf|epub|docx|txt|text|md|markdown|html?|doc|rtf|odt|pages)$/i;
+                   "application/rtf": "rtf", "text/rtf": "rtf", "application/vnd.oasis.opendocument.text": "odt",
+                   "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif", "image/bmp": "bmp",
+                   "image/svg+xml": "svg", "image/heic": "heic", "image/heif": "heif" };
+  var KNOWN_EXT = /\.(pdf|epub|docx|txt|text|md|markdown|html?|doc|rtf|odt|pages|jpe?g|png|gif|webp|avif|bmp|svg|heic|heif)$/i;
+  /* pictures: a page of their own in the reader, kept in the library like a book */
+  var PIC_EXT = /^(jpe?g|png|gif|webp|avif|bmp|svg|heic|heif)$/i;
   function withExt(file){
     var name = String(file.name || ""), t = String(file.type || "").split(";")[0].trim().toLowerCase(), ext = TYPE_EXT[t];
     if (!ext || KNOWN_EXT.test(name)) return file;
@@ -2650,6 +2657,7 @@
     state.pdfDoc = null; state.toc = null;
     state.page = 0; state.pdfPageNum = 1;
     state.opening = true;
+    state.picture = false;
     renderGen++;
     releaseEpubUrls();
     Search.reset();
@@ -2716,6 +2724,30 @@
           setDocHtml(readerHtml(txt));
           docTitle(firstHeading() || htmlTitle(txt));
         }).catch(fail);
+
+      } else if (PIC_EXT.test(ext)){
+        /* a picture: the whole of it on screen, a tap to see it full size and zoom in (Viewer) */
+        status(_t("Opening picture…"));
+        var picUrl = URL.createObjectURL(file), pic = new Image();
+        epubUrls.push(picUrl);          /* let go of with the next file, as an EPUB's pictures are */
+        pic.onload = function(){
+          if (!live()) return;
+          state.picture = true;
+          var fig = document.createElement("figure");
+          fig.className = "ll-picture";
+          pic.alt = bareName(file.name);
+          fig.appendChild(pic);
+          $("#doc").innerHTML = "";
+          $("#doc").appendChild(fig);
+          Anchor.invalidate();
+          show("doc");
+          reflow();
+          Library.docReady();
+        };
+        pic.onerror = function(){
+          fail(new Error(/^hei[cf]$/.test(ext) ? _t("This phone’s browser can’t show HEIC pictures. Save it as a JPG and open that.") : _t("This picture couldn’t be read.")));
+        };
+        pic.src = picUrl;
 
       } else {
         file.text().then(function(txt){
@@ -3956,9 +3988,25 @@
     /* what the Continue card opens: the book being read (opened last, begun and not finished) — pinning
        another to read later doesn't take its place — and otherwise the first pinned book, queued up next */
     function upNext(){
-      var top = pinnedList(), last = books[0], p = last ? pctOf(last) : 0;
+      /* pictures are kept in the library, but the card is for reading */
+      var reads = books.filter(function(b){ return !isPic(b); }), top = pinnedList().filter(function(b){ return !isPic(b); });
+      var last = reads[0], p = last ? pctOf(last) : 0;
       if (last && p >= 1 && p < 98) return last;
       return top.length ? top[0] : last;
+    }
+    function isPic(b){ return !!b && /^(JPE?G|PNG|GIF|WEBP|AVIF|BMP|SVG|HEIC|HEIF)$/.test(b.type || ""); }
+    /* a picture's card shows the picture: one small object URL per picture in the list, let go of when it leaves it */
+    var thumbs = {};
+    function thumbOf(b){
+      if (thumbs[b.id]) return thumbs[b.id];
+      if (!b.blob) return "";
+      try { thumbs[b.id] = URL.createObjectURL(b.blob); } catch(_){ return ""; }
+      return thumbs[b.id];
+    }
+    function sweepThumbs(){
+      Object.keys(thumbs).forEach(function(id){
+        if (!books.some(function(b){ return b.id === id; })){ try { URL.revokeObjectURL(thumbs[id]); } catch(_){} delete thumbs[id]; }
+      });
     }
     /* pinned and not opened since it was pinned: it is waiting, not half-read */
     function waiting(b){ return !!(b && b.pinned) && !(b.opened > b.pinned); }
@@ -3973,18 +4021,19 @@
        for a pinned one, the pin and the remove; nesting one inside another would give the card
        every one of their names */
     function item(b, idx, of){
-      var pct = pctOf(b), name = escapeHtml(bookName(b)), done = pct >= 98, pinned = !!b.pinned;
-      var id = escapeHtml(b.id), left = forecastOf(b), fin = finOf(b);
+      var pic = isPic(b), pct = pic ? 0 : pctOf(b), name = escapeHtml(bookName(b)), done = pct >= 98, pinned = !!b.pinned;
+      var id = escapeHtml(b.id), left = pic ? "" : forecastOf(b), fin = pic ? "" : finOf(b), th = pic ? thumbOf(b) : "";
       function move(dir, label, named, icon, off){
         return '<button type="button" class="lib-move" data-move="' + dir + '" data-id="' + id + '" title="' + label +
           '" aria-label="' + named + '"' + (off ? " disabled" : "") + '>' + icon + '</button>';
       }
       return '<div class="lib-item' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
         '<button type="button" class="lib-open" data-id="' + id + '" title="' + escapeHtml(b.name) + '">' +
-        '<span class="lib-type">' + escapeHtml(b.type) + '</span>' +
+        (th ? '<span class="lib-type lib-thumb"><img src="' + escapeHtml(th) + '" alt="" loading="lazy" decoding="async"></span>' : '<span class="lib-type">' + escapeHtml(b.type) + '</span>') +
         '<span class="lib-main"><span class="lib-name">' + name + '</span>' +
-        '<span class="lib-meta"><span class="lib-bar"><i style="width:' + pct + '%"></i></span><span>' + (pct ? pct + "%" : _t("new")) + ' · ' + ago(b.opened) + '</span>' +
-        (fin || (done ? '<span class="lib-done">' + _t("Finished") + '</span>' : '')) + '</span>' +
+        (pic ? '<span class="lib-meta"><span>' + _t("Picture") + ' · ' + escapeHtml(b.type) + ' · ' + ago(b.opened) + '</span></span>'
+             : '<span class="lib-meta"><span class="lib-bar"><i style="width:' + pct + '%"></i></span><span>' + (pct ? pct + "%" : _t("new")) + ' · ' + ago(b.opened) + '</span>' +
+               (fin || (done ? '<span class="lib-done">' + _t("Finished") + '</span>' : '')) + '</span>') +
         (left ? '<span class="lib-left">' + escapeHtml(left) + '</span>' : '') + '</span>' +
         '</button>' +
         (pinned ? move("up", _t("Move up"), _t("Move up {name}", { name: name }), ICONS.chevronU, idx === 0) +
@@ -4022,6 +4071,7 @@
       }
       h += rest.map(function(b){ return item(b, -1, 0); }).join("");
       list.innerHTML = h;
+      sweepThumbs();
       /* the heading over the whole list: "Recent" until something is pinned above it */
       var head = lib.querySelector(".lib-head .label");
       if (head && head.firstChild) head.firstChild.nodeValue = (top.length ? _t("Library") : _t("Recent")) + " ";
@@ -4156,7 +4206,7 @@
              onOpen: onOpen, docReady: docReady, pdfReady: pdfReady, pdfPageReady: pdfPageReady, notePosition: notePosition,
              flush: flush, home: home, count: function(){ return books.length; }, setTitle: setTitle, titleOf: titleOf, render: render, forgetAudio: forgetAudio,
              ready: loaded, currentId: function(){ return current; }, positionFor: function(id){ return positions[id]; },
-             restoring: function(){ return !!pending; },
+             restoring: function(){ return !!pending; }, isPic: isPic,
              _debug: function(){ return { pending: pending, ready: ready, current: current }; } };
   })();
 
@@ -7620,7 +7670,8 @@
     };
 
     /* ---- small helpers ---- */
-    function docOpen(){ return state.mode === "doc" || state.mode === "pdf"; }
+    /* a picture is looked at, not read: no pace is measured on it */
+    function docOpen(){ return (state.mode === "doc" && !state.picture) || state.mode === "pdf"; }
     function docKeyNow(){ return (Library.currentId() || "") + ":" + state.mode; }
     function num(x){ return typeof x === "number" && isFinite(x) && x > 0 ? x : 0; }
     function clamp(x, lo, hi){ return Math.min(hi, Math.max(lo, x)); }
@@ -8900,7 +8951,8 @@
     /* ---- records ---- */
     function day(key){ return data.days[key] || (data.days[key] = { ms: 0, words: 0, pages: 0, skimmed: 0, listened: 0, docs: [] }); }
     function book(id){ return data.books[id] || (data.books[id] = { ms: 0, words: 0, pages: 0, skimmed: 0, listened: 0, opened: 0, finished: false, finishedAt: 0 }); }
-    function docOpen(){ return state.mode === "doc" || state.mode === "pdf"; }
+    /* a picture is looked at, not read: no reading time or words for it */
+    function docOpen(){ return (state.mode === "doc" && !state.picture) || state.mode === "pdf"; }
     /* the open document belongs to today; an opening is counted once per open (the id arrives a moment after the file) */
     function noteDoc(){
       if (!docOpen()) return null;
@@ -8965,7 +9017,7 @@
        dictionary card is, a word looked up on the way) — unless the voice or auto-scroll reads on beneath */
     function away(){
       return !!Side.current() || Menu.isOpen() || document.body.classList.contains("dock-open") ||
-        $("#sheet").classList.contains("open") || $("#pop").classList.contains("open");
+        $("#sheet").classList.contains("open") || $("#pop").classList.contains("open") || document.documentElement.classList.contains("lock-pic");
     }
     /* ---- a day's reading speed, kept as it is earned: only while both the words and the time
        are still growing, and only once the day holds enough reading to mean anything ---- */
@@ -9200,7 +9252,7 @@
         '<div class="so-acts"><button type="button" class="chip st-journal" data-st="journal">' + ICONS.journal + '<span>' + _t("Reading journal") + '</span></button></div></section>';
       /* the books in the library, most recently opened first, with what is left of each */
       var recent = [];
-      try { recent = Library.books().slice(0, 5); } catch(_){}
+      try { recent = Library.books().filter(function(b){ return !Library.isPic(b); }).slice(0, 5); } catch(_){}
       if (recent.length){
         h += '<section class="st-sec"><div class="label sec">' + _t("Books") + '</div>';
         recent.forEach(function(r){
@@ -9810,7 +9862,7 @@
     function check(){
       clearTimeout(pokeT); pokeT = null;
       var id = Library.currentId();
-      if (!id || !sess || sess.id !== id || (state.mode !== "doc" && state.mode !== "pdf")) return;
+      if (!id || !sess || sess.id !== id || (state.mode !== "doc" && state.mode !== "pdf") || state.picture) return;    /* a picture is not finished */
       if (document.visibilityState !== "visible" || state.opening || Library.restoring()) return;
       var s = seen[id], now = Date.now();
       if (!atEnd()){
@@ -10141,7 +10193,7 @@
     $("#libJournal").addEventListener("click", openPanel);
 
     Menu.add({ order: 55, group: "reading", icon: ICONS.finished, label: _t("Mark as finished"), run: function(){ openCard(true); },
-               show: function(){ return (state.mode === "doc" || state.mode === "pdf") && !!Library.currentId(); } });
+               show: function(){ return (state.mode === "doc" || state.mode === "pdf") && !state.picture && !!Library.currentId(); } });
     Menu.add({ order: 61.5, group: "app", icon: ICONS.journal, label: _t("Reading journal"), key: "J", run: openPanel });
 
     /* for tests and other scripts */
@@ -11791,6 +11843,180 @@
       }
     }
     return { boot: boot };
+  })();
+
+  /* ---------- the picture viewer ----------
+     A picture tapped in a book, or a picture opened as a file, full screen over everything but the warm
+     and dim films: pinch or double-tap to zoom in (to 6×), drag to look around once zoomed, the wheel or
+     + and − on a computer. ✕, Escape, a tap beside the picture or a swipe down closes it. */
+  var Viewer = (function(){
+    var box = null, img = null, s = 1, tx = 0, ty = 0, MAX = 6, opener = null;
+    var pts = {}, pinch = null, drag = null, lastTap = null, tapTimer = null;
+    function build(){
+      if (box) return;
+      box = document.createElement("div");
+      box.id = "picView"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", _t("Picture")); box.setAttribute("aria-hidden", "true");
+      box.innerHTML = '<img alt="" draggable="false">' +
+        '<div class="pv-acts"><button type="button" class="pv-b" data-pv="out" title="' + _t("Zoom out") + '" aria-label="' + _t("Zoom out") + '">−</button>' +
+        '<button type="button" class="pv-b" data-pv="in" title="' + _t("Zoom in") + '" aria-label="' + _t("Zoom in") + '">+</button></div>' +
+        '<button type="button" class="pv-b pv-x" data-pv="close" title="' + _t("Close") + '" aria-label="' + _t("Close the picture") + '">' + ICONS.close + '</button>';
+      document.body.appendChild(box);
+      img = box.querySelector("img");
+      box.addEventListener("click", function(e){
+        var b = e.target.closest("button[data-pv]");
+        if (!b) return;
+        var c = centre();
+        if (b.dataset.pv === "close") close();
+        else if (b.dataset.pv === "in") zoomAt(c.x, c.y, s * 1.6);
+        else zoomAt(c.x, c.y, s / 1.6);
+      });
+      box.addEventListener("pointerdown", down);
+      box.addEventListener("pointermove", move);
+      box.addEventListener("pointerup", up);
+      box.addEventListener("pointercancel", up);
+      box.addEventListener("wheel", function(e){ e.preventDefault(); zoomAt(e.clientX, e.clientY, s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    }
+    function isOpen(){ return !!box && box.classList.contains("on"); }
+    /* the picture's middle as laid out (untransformed): the point a scale of 1 centres on */
+    function centre(){ return { x: img.offsetLeft + img.offsetWidth / 2, y: img.offsetTop + img.offsetHeight / 2 }; }
+    function clamp(){
+      var mx = Math.max(0, (img.offsetWidth * s - box.clientWidth) / 2), my = Math.max(0, (img.offsetHeight * s - box.clientHeight) / 2);
+      tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty));
+    }
+    function draw(){
+      img.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + s + ")";
+      box.classList.toggle("zoomed", s > 1.01);
+    }
+    /* to scale s1 with the point (x, y) of the screen kept where it is */
+    function zoomAt(x, y, s1){
+      s1 = Math.max(1, Math.min(MAX, s1));
+      var c = centre(), k = s1 / s;
+      tx = x - c.x - k * (x - c.x - tx); ty = y - c.y - k * (y - c.y - ty); s = s1;
+      if (s <= 1.001){ s = 1; tx = 0; ty = 0; }
+      clamp(); draw();
+    }
+    function onImage(x, y){ var r = img.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }
+    function down(e){
+      if (e.target.closest("button")) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      try { box.setPointerCapture(e.pointerId); } catch(_){}
+      var ids = Object.keys(pts);
+      if (ids.length === 2){
+        var a = pts[ids[0]], b = pts[ids[1]];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: s, tx: tx, ty: ty };
+        drag = null;
+      } else if (ids.length === 1){
+        drag = { x: e.clientX, y: e.clientY, tx: tx, ty: ty, t: Date.now(), moved: false };
+      }
+    }
+    function move(e){
+      if (!pts[e.pointerId]) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pts);
+      if (pinch && ids.length >= 2){
+        var a = pts[ids[0]], b = pts[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        var s1 = Math.max(1, Math.min(MAX, pinch.s * d / pinch.d)), c = centre(), k = s1 / pinch.s;
+        s = s1; tx = mx - c.x - k * (pinch.mx - c.x - pinch.tx); ty = my - c.y - k * (pinch.my - c.y - pinch.ty);
+        clamp(); draw();
+      } else if (drag){
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) drag.moved = true;
+        if (s > 1.01){ tx = drag.tx + dx; ty = drag.ty + dy; clamp(); draw(); }
+        else if (drag.moved){
+          /* not zoomed: a pull down takes the picture with it, and lets go of it past a third of a finger's travel */
+          ty = Math.max(0, dy); tx = 0; draw();
+          box.style.backgroundColor = "rgba(0, 0, 0, " + Math.max(0.35, 0.94 - dy / 600) + ")";
+        }
+      }
+    }
+    function up(e){
+      if (!pts[e.pointerId]) return;
+      delete pts[e.pointerId];
+      var left = Object.keys(pts);
+      if (pinch){
+        if (left.length < 2) pinch = null;
+        if (left.length === 1){ var p = pts[left[0]]; drag = { x: p.x, y: p.y, tx: tx, ty: ty, t: Date.now(), moved: true }; }
+        if (s <= 1.01){ s = 1; tx = 0; ty = 0; draw(); }
+        return;
+      }
+      var d = drag; drag = null;
+      if (!d) return;
+      if (s <= 1.01 && d.moved){
+        box.style.backgroundColor = "";
+        if (e.clientY - d.y > 110) close(); else { tx = 0; ty = 0; draw(); }
+        return;
+      }
+      if (d.moved || Date.now() - d.t > 400) return;
+      /* a tap: a second one soon after on the same spot zooms in there (or back out); a single one beside the picture closes */
+      var now = Date.now(), x = e.clientX, y = e.clientY;
+      if (lastTap && now - lastTap.t < 320 && Math.abs(x - lastTap.x) < 30 && Math.abs(y - lastTap.y) < 30){
+        clearTimeout(tapTimer); lastTap = null;
+        if (s > 1.01) zoomAt(x, y, 1); else zoomAt(x, y, 2.5);
+        return;
+      }
+      lastTap = { t: now, x: x, y: y };
+      clearTimeout(tapTimer);
+      if (!onImage(x, y) && s <= 1.01) tapTimer = setTimeout(function(){ lastTap = null; close(); }, 320);
+    }
+    function open(src, alt){
+      if (!src) return;
+      build();
+      opener = document.activeElement;
+      s = 1; tx = 0; ty = 0; pts = {}; pinch = null; drag = null; lastTap = null;
+      box.style.backgroundColor = "";
+      img.alt = alt || "";
+      img.src = src;
+      draw();
+      box.classList.add("on"); box.setAttribute("aria-hidden", "false");
+      document.documentElement.classList.add("lock-pic");
+      box.querySelector(".pv-x").focus({ preventScroll: true });
+    }
+    function close(){
+      if (!isOpen()) return;
+      clearTimeout(tapTimer);
+      box.classList.remove("on", "zoomed"); box.setAttribute("aria-hidden", "true");
+      document.documentElement.classList.remove("lock-pic");
+      img.removeAttribute("src");
+      if (opener && opener.focus && document.contains(opener) && opener !== document.body) opener.focus({ preventScroll: true });
+      opener = null;
+    }
+    /* keys while it is open: Escape closes it (and nothing under it), + − 0 zoom, the arrows look around, Tab stays inside */
+    document.addEventListener("keydown", function(e){
+      if (!isOpen()) return;
+      var c = centre(), k = e.key;
+      if (k === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      if (k === "+" || k === "="){ e.preventDefault(); zoomAt(c.x, c.y, s * 1.6); }
+      else if (k === "-" || k === "_"){ e.preventDefault(); zoomAt(c.x, c.y, s / 1.6); }
+      else if (k === "0"){ e.preventDefault(); zoomAt(c.x, c.y, 1); }
+      else if (/^Arrow/.test(k) && s > 1.01){
+        e.preventDefault();
+        tx += k === "ArrowLeft" ? 80 : k === "ArrowRight" ? -80 : 0; ty += k === "ArrowUp" ? 80 : k === "ArrowDown" ? -80 : 0;
+        clamp(); draw();
+      } else if (k === "Tab"){
+        var bs = Array.prototype.slice.call(box.querySelectorAll("button")), i = bs.indexOf(document.activeElement);
+        e.preventDefault();
+        bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
+      }
+      e.stopPropagation();
+    }, true);
+    /* a picture in the book: a tap shows it full size. Not a picture in a link (the link wins), nor one too
+       small to be more than a mark in the line */
+    function target(e){
+      var im = e.target && e.target.closest ? e.target.closest("#doc img") : null;
+      if (!im || im.closest("a") || !(im.currentSrc || im.src)) return null;
+      var r = im.getBoundingClientRect();
+      return r.width < 48 && r.height < 48 ? null : im;
+    }
+    $("#doc").addEventListener("click", function(e){
+      var im = target(e);
+      if (!im) return;
+      e.preventDefault(); e.stopPropagation();
+      open(im.currentSrc || im.src, im.alt);
+    });
+    window.addEventListener("resize", function(){ if (isOpen()){ clamp(); draw(); } });
+    document.addEventListener("ll:fileopened", close);
+    return { open: open, close: close, isOpen: isOpen };
   })();
 
   $("#wordmark").addEventListener("click", function(){ Library.home(); });

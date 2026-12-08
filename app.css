@@ -2882,3 +2882,36 @@
   :root[data-tone="dark"] #doc mark.ll-mark[data-color="sun"]{background:color-mix(in srgb, #E8C547 38%, transparent);}
   /* night pages: the dock's unfilled track, 35% of the edge into the line, like every other slider */
   :root[data-tone="dark"] #dockPos{--track:color-mix(in srgb, var(--edge) 35%, var(--line));}
+
+  /* ---------- pictures (a picture file opened, and Viewer in app.js) ---------- */
+  /* a picture opened as a file: the whole of it on screen, centred; a tap shows it full size */
+  #doc .ll-picture{margin:0 auto; display:flex; justify-content:center; align-items:center; min-height:calc(100svh - 140px);}
+  body.paged #doc .ll-picture{min-height:calc(var(--pageH, 100vh) - 1em);}
+  #doc .ll-picture img{max-width:100%; max-height:calc(100svh - 140px); width:auto; height:auto; object-fit:contain;}
+  #doc img{cursor:zoom-in;}
+  #doc a img{cursor:pointer;}
+  /* Pages flow: a picture taller than the page is drawn to fit it (layoutDocPages sets --pageH), not cut off */
+  body.paged #doc img{max-height:calc(var(--pageH, 100vh) - 3em); width:auto; object-fit:contain;}
+  body.paged #doc .ll-picture img{max-height:calc(var(--pageH, 100vh) - 1em);}
+  /* a picture's card in the library: the picture itself, small, where a book's kind is named */
+  .lib-type.lib-thumb{padding:0; background:transparent; border:0; border-radius:var(--r-sm); overflow:hidden; line-height:0;}
+  .lib-thumb img{display:block; height:64px; width:auto; max-width:140px; object-fit:cover; border-radius:var(--r-sm);}
+  /* the viewer: full screen over everything but the warm and dim films (1000 and above) */
+  #picView{
+    position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center; overflow:hidden;
+    background:rgba(0, 0, 0, .94); touch-action:none; overscroll-behavior:contain; -webkit-user-select:none; user-select:none;
+  }
+  #picView.on{display:flex;}
+  #picView img{max-width:100vw; max-height:100vh; max-height:100dvh; object-fit:contain; transform-origin:50% 50%; will-change:transform; -webkit-user-drag:none; cursor:zoom-in;}
+  #picView.zoomed img{cursor:grab;}
+  #picView .pv-b{
+    position:absolute; width:48px; height:48px; border-radius:50%; border:0; padding:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(0, 0, 0, .6); color:#fff; font:600 26px/1 var(--ui-font); cursor:pointer;
+  }
+  #picView .pv-x{top:calc(env(safe-area-inset-top, 0px) + 10px); right:calc(env(safe-area-inset-right, 0px) + 10px);}
+  #picView .pv-x svg{width:24px; height:24px;}
+  #picView .pv-acts{position:absolute; right:calc(env(safe-area-inset-right, 0px) + 10px); bottom:calc(env(safe-area-inset-bottom, 0px) + 14px); display:flex; gap:10px;}
+  #picView .pv-acts .pv-b{position:static;}
+  #picView .pv-b:focus-visible{outline:3px solid #fff; outline-offset:2px;}
+  html.lock-pic, html.lock-pic body{overflow:hidden;}
+  @media print{ #picView{display:none !important;} }
